@@ -296,7 +296,17 @@ def make_dancer(is_female):
         if o not in {body,rig} and o.parent!=rig: bpy.data.objects.remove(o,do_unlink=True)
     filename='dancer-ivory.glb' if is_female else 'dancer-midnight.glb'
     if '--editable' in sys.argv:
-        bpy.ops.file.pack_all()
+        bpy.data.orphans_purge(do_recursive=True)
+        for image in bpy.data.images:
+            if image.source != 'FILE':
+                continue
+            name=Path(image.filepath).name
+            replacement=TEXTURES/name
+            if not image.packed_file and replacement.is_file():
+                image.filepath=str(replacement)
+                image.pack()
+            if image.packed_file:
+                image.filepath='//textures/'+name
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/Path(filename).with_suffix('.blend')),compress=True)
         return
     bpy.ops.export_scene.gltf(filepath=str(OUT/filename),export_format='GLB',
