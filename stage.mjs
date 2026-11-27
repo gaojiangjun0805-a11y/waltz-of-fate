@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { arrowAt, edges, same } from './rules.mjs';
-import { Dancers, idleTurnRate } from './dancers.mjs';
+import { arrowAt, edges, same } from './rules.mjs?v=4';
+import { Dancers, idleTurnRate } from './dancers.mjs?v=4';
+import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=4';
 
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const lerp = THREE.MathUtils.lerp;
@@ -87,10 +88,11 @@ function laserGlow(color, opacity) {
 }
 
 class LaserStage {
-  constructor(host,choose,onCameraChange) {
+  constructor(host,choose,onCameraChange,music) {
     this.host=host;
     this.choose=choose;
     this.onCameraChange=onCameraChange;
+    this.music=music;
     this.scene=new THREE.Scene();
     this.scene.background=new THREE.Color('#14151d');
     this.scene.fog=new THREE.FogExp2('#15141b',.031);
@@ -468,6 +470,7 @@ class LaserStage {
     if(instant||this.pairAngle===undefined)this.pairAngle=state.count*pi/3;
     this.idleElapsed=0;
     this.idleMix=0;
+    this.idleBeat=null;
     this.currentMarker.position.copy(this.center).setY(.014);
     this.currentMarker.visible=state.phase!=='failed';
     this.stretch=0;
@@ -667,7 +670,12 @@ class LaserStage {
     if(dancing){
       this.idleElapsed+=dt;
       this.idleMix=Math.min(1,this.idleMix+dt*3.2);
-      this.pairAngle=(this.pairAngle+dt*idleTurnRate)%tau;
+      if(this.pausedAt===undefined){
+        this.idleBeat=this.music&&!this.music.paused
+          ? recordedBeatAt(this.music.currentTime)
+          : silentBeatAt(this.idleElapsed);
+        if(this.idleBeat)this.pairAngle=(this.pairAngle+dt*idleTurnRate)%tau;
+      }
     } else {
       this.idleMix=Math.max(0,this.idleMix-dt*7);
     }
@@ -691,11 +699,13 @@ class LaserStage {
     this.instant=false;
     this.renderLasers();
     this.dancers.place(this.center,{pairAngle:this.pairAngle,axis:this.splitAxis,turn:this.turn,stretch:this.stretch,walking:this.walking,
-      idle:{elapsed:this.idleElapsed,mix:this.idleMix},time:t,
+      idle:{beat:this.idleBeat,mix:this.idleMix},time:t,
       celebration:this.state.phase==='won'?.8+.2*Math.sin(t*3):0});
     this.renderer.toneMappingExposure=1.27+this.flare*.52;
     this.renderer.render(this.scene,this.camera);
   }
 }
 
-export function createStage(host,choose,onCameraChange) { return new LaserStage(host,choose,onCameraChange); }
+export function createStage(host,choose,onCameraChange,music) {
+  return new LaserStage(host,choose,onCameraChange,music);
+}

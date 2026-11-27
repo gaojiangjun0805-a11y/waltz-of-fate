@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#121416">
 <title>命运华尔兹</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=4">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -75,6 +75,7 @@
       <div class="field-stack">
         <label class="size-field"><span>盘面尺寸</span><select id="size"></select></label>
         <label class="size-field"><span>题目难度</span><select id="difficulty"></select></label>
+        <label class="size-field"><span>红点数量</span><span class="point-field"><input id="point-count" type="number" min="0" step="1" required inputmode="numeric" aria-describedby="point-capacity"><span id="point-capacity"></span></span></label>
       </div>
       <div class="editor-buttons">
         <button class="button quiet" type="button" id="generate">生成新题</button>
@@ -92,8 +93,13 @@
       <p class="draft-status" id="draft-status" role="status"></p>
     </section>
   </div>
+  <details class="solution-panel" id="solution-panel" hidden>
+    <summary id="solution-summary"></summary>
+    <ol id="solution-steps"></ol>
+  </details>
   <div class="dialog-footer">
     <button class="button quiet" type="button" id="check">验解</button>
+    <button class="button quiet" type="button" id="demo-draft" hidden>载入并演示</button>
     <button class="button accent" type="button" id="apply">载入舞台</button>
   </div>
 </dialog>
@@ -110,6 +116,6 @@
 </dialog>
 
 <audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
-<script type="module" src="./app.mjs"></script>
+<script type="module" src="./app.mjs?v=4"></script>
 </body>
 </html>

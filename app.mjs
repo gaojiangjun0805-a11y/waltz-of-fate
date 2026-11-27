@@ -1,7 +1,7 @@
-import { add, arrowAt, axes, difficultyLevels, edges, findSolution, inside, moves, newPuzzle,
-  prepare, same, sample, split, step, symbols, visited } from './rules.mjs';
-import { createStage } from './stage.mjs';
-import { setupMusic } from './music.mjs';
+import { add, arrowAt, axes, difficultyLevels, edges, inside, moves,
+  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=4';
+import { createStage } from './stage.mjs?v=4';
+import { setupMusic } from './music.mjs?v=4';
 
 const $ = id => document.getElementById(id);
 const phaseNames={ move:'成对走格', split:'同步分腿', failed:'挑战失败', won:'挑战完成' };
@@ -23,11 +23,11 @@ const splitOptions={
   horizontal:['↔','左右'],vertical:['↕','上下'],diagonal:['⤡','左上 · 右下'],anti:['⤢','左下 · 右上']
 };
 const directions={U:'向上',D:'向下',L:'向左',R:'向右'};
-const sleep=t=>new Promise(resolve=>setTimeout(resolve,t));
 const plot=([x,y],n)=>({left:x/n*100+'%',top:y/n*100+'%'});
 const arrowCycle=['U','R','D','L'];
+const cellName=([x,y])=>String.fromCharCode(65+x)+(y+1);
 let board=sample(), state=prepare(board), history=[], draft, stage, editing='arrow', busy=false;
-let ready=false, stageIssue='', stageTimer, generating=false, verifiedDraft=null;
+let ready=false, stageIssue='', stageTimer, draftRequest=null;
 let demo=null, demoPending=false, draftDifficulty='normal';
 
 function note(message,ms=0){
@@ -71,7 +71,7 @@ function displayMap(container,model,current=null){
     const arrow=arrowAt(model,p);
     const glyph=isStart?'起':isEnd?'终':(symbols[arrow]||'');
     button.textContent=glyph;
-    button.setAttribute('aria-label',String.fromCharCode(65+x)+(y+1)+(glyph?' '+glyph:''));
+    button.setAttribute('aria-label',cellName(p)+(glyph?' '+glyph:''));
     if(isStart)button.classList.add('is-start');
     if(isEnd)button.classList.add('is-end');
     if(current){
@@ -118,7 +118,7 @@ function refresh(){
   $('puzzle-name').textContent=board.difficulty?board.name+' · '+difficultyLevels[board.difficulty]:board.name;
   $('map-size').textContent=board.n+' × '+board.n;
   $('stage-scale').textContent=board.n+' × '+board.n;
-  $('stage-coordinate').textContent=String.fromCharCode(65+state.pos[0])+String(state.pos[1]+1)+' · '+state.count+' 步';
+  $('stage-coordinate').textContent=cellName(state.pos)+' · '+state.count+' 步';
   $('phase-title').textContent=phaseNames[state.phase];
   $('phase-title').parentElement.className='state '+state.phase;
   $('phase-text').textContent=state.phase==='failed'?errors[state.failure]+'。可撤回或重开。':phaseHints[state.phase];
@@ -265,16 +265,46 @@ async function advanceDemo(playback){
   queueDemo(playback,state.phase==='split'?490:300);
 }
 
+function puzzleJob(type,payload,signal){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./puzzle-worker.mjs?v=4',import.meta.url),{type:'module'});
+    function finish(callback,value){
+      worker.terminate();
+      signal?.removeEventListener('abort',cancel);
+      callback(value);
+    }
+    function cancel(){finish(reject,new DOMException('Puzzle job stopped','AbortError'));}
+    signal?.addEventListener('abort',cancel,{once:true});
+    if(signal?.aborted){cancel();return;}
+    worker.onmessage=({data:{result,error}})=>{
+      if(error)finish(reject,new Error(error));
+      else finish(resolve,result);
+    };
+    worker.onerror=event=>finish(reject,new Error(event.message));
+    worker.postMessage({type,payload});
+  });
+}
+
 async function startDemo(){
   if(busy||!ready||demo||demoPending)return;
   demoPending=true;
   note('正在查找通关路线…');
   refresh();
-  await sleep(32);
-  const route=board.solution??findSolution(board,180000);
+  let route=board.solution;
+  let message='这道题没有通关路线。';
+  try{
+    if(!route){
+      const result=await puzzleJob('solve',{board,limit:500000});
+      route=result.route;
+      if(result.status==='limit')message='暂未找到解，可在出题台继续验解。';
+    }
+  }catch(error){
+    console.error(error);
+    message='无法启动验解，请重试。';
+  }
   demoPending=false;
   if(!route){
-    note('未找到这道题的通关路线。',3200);
+    note(message,3500);
     refresh();
     return;
   }
@@ -308,21 +338,48 @@ function stopDemo(){
   refresh();
 }
 
+function updateSolution(){
+  const panel=$('solution-panel');
+  const steps=draft.solution?solutionSteps(draft,draft.solution):[];
+  panel.hidden=!steps.length;
+  $('demo-draft').hidden=!steps.length;
+  $('solution-steps').replaceChildren(...steps.map(action=>{
+    const row=document.createElement('li');
+    const from=cellName(action.from);
+    if(action.kind==='split'){
+      const feet=action.feet.map((cell,i)=>cellName(cell)+(symbols[action.arrows[i]]??''));
+      row.textContent=from+' 分腿至 '+feet.join('、')+'，然后回到 '+from;
+    } else {
+      row.textContent='合步 '+from+' → '+cellName(action.to)+(action.arrow?'，红点 '+symbols[action.arrow]+' 换位':'');
+    }
+    return row;
+  }));
+  const splits=steps.filter(action=>action.kind==='split').length;
+  $('solution-summary').textContent='通关步骤 · '+(steps.length-splits)+' 次合步，'+splits+' 次分腿';
+}
+
 function updateDraft(message=''){
   $('size').value=String(draft.n);
   $('difficulty').value=draftDifficulty;
+  const capacity=(draft.n+1)**2;
+  const count=$('point-count');
+  count.max=capacity;
+  count.value=draft.dots.length;
+  $('point-capacity').textContent='／ '+capacity;
   displayMap($('edit-map'),draft);
   $('draft-status').textContent=message;
+  updateSolution();
 }
 
 function editAt(button){
-  if(generating)return;
+  if(draftRequest)return;
   const vertex=button.dataset.vertex;
   const p=(vertex||button.dataset.cell).split(',').map(Number);
   if(vertex){
     const i=draft.dots.findIndex(q=>same(p,q));
     if(i<0)draft.dots.push(p);
     else draft.dots.splice(i,1);
+    $('point-count').value=draft.dots.length;
   } else if(editing==='arrow'){
     if(same(p,draft.start)||same(p,draft.end))return;
     const [x,y]=p;
@@ -337,59 +394,87 @@ function editAt(button){
   draft.name='自定义题';
   delete draft.solution;
   delete draft.difficulty;
-  verifiedDraft=null;
-  updateDraft();
+  displayMap($('edit-map'),draft);
+  $('draft-status').textContent='盘面已修改，可重新验解。';
+  updateSolution();
 }
-async function draftJob(message,fn){
-  if(generating)return;
-  generating=true;
-  const controls=['size','difficulty','generate','sample','check','apply'].map($);
+
+async function draftJob(type,message,payload,accept){
+  if(draftRequest)return;
+  const controller=new AbortController();
+  draftRequest={type,controller};
+  const controls=['size','difficulty','point-count','generate','sample','apply','demo-draft'].map($);
   controls.forEach(el=>el.disabled=true);
+  $('check').disabled=type!=='solve';
+  $('check').textContent=type==='solve'?'停止验解':'验解';
   $('draft-status').textContent=message;
-  await sleep(32);
-  try{fn();}
-  catch(error){
-    console.error(error);
-    updateDraft('暂未生成题目，请再试一次。');
+  try{
+    const result=await puzzleJob(type,payload,controller.signal);
+    accept(result);
+  }catch(error){
+    if(error.name!=='AbortError')console.error(error);
+    $('draft-status').textContent=error.name==='AbortError'?'已停止验解。':'操作失败，请重试。';
   }finally{
-    generating=false;
+    draftRequest=null;
     controls.forEach(el=>el.disabled=false);
+    $('check').disabled=false;
+    $('check').textContent='验解';
   }
 }
 
-function generateDraft(size){
-  void draftJob('正在生成并验解…',()=>{
-    draft=newPuzzle(size,undefined,draftDifficulty);
-    verifiedDraft=draft.solution;
-    updateDraft(difficultyLevels[draftDifficulty]+' · 已验解，可载入舞台。');
+function generateDraft(size,count){
+  void draftJob('generate','正在生成题目…',{size,difficulty:draftDifficulty,count},result=>{
+    draft=result;
+    updateDraft(difficultyLevels[draftDifficulty]+' · '+draft.dots.length+' 个红点，可编辑后验解。');
   });
 }
+
 for(let n=4;n<=10;n++)$('size').add(new Option(n+' × '+n,n));
 for(const [value,label] of Object.entries(difficultyLevels))$('difficulty').add(new Option(label,value));
-$('size').addEventListener('change',event=>generateDraft(Number(event.target.value)));
+$('size').addEventListener('change',event=>{
+  const size=Number(event.target.value);
+  generateDraft(size,suggestedDots(size,draftDifficulty));
+});
 $('difficulty').addEventListener('change',event=>{
   draftDifficulty=event.target.value;
-  generateDraft(draft.n);
+  generateDraft(draft.n,suggestedDots(draft.n,draftDifficulty));
 });
-$('generate').addEventListener('click',()=>generateDraft(draft.n));
+$('generate').addEventListener('click',()=>{
+  const input=$('point-count');
+  if(input.reportValidity())generateDraft(draft.n,input.valueAsNumber);
+});
+$('point-count').addEventListener('keydown',event=>{
+  if(event.key==='Enter'){
+    event.preventDefault();
+    $('generate').click();
+  }
+});
 $('sample').addEventListener('click',()=>{
   draft=sample();
-  verifiedDraft=findSolution(draft);
-  updateDraft('已验解，可载入舞台。');
+  updateDraft('原图样题已载入，可验解。');
 });
-$('check').addEventListener('click',()=>void draftJob('正在搜索通关路线…',()=>{
-  verifiedDraft=findSolution(draft,120000);
-  if(verifiedDraft){
-    const count=verifiedDraft.filter(key=>key in moves).length;
-    updateDraft('找到一条 '+count+' 步的通关路线。');
-  } else updateDraft('本次搜索范围内未找到通关路线，仍可载入试走。');
-}));
-$('apply').addEventListener('click',()=>{
-  if(generating)return;
-  if(verifiedDraft)draft.solution=verifiedDraft;
+$('check').addEventListener('click',()=>{
+  if(draftRequest?.type==='solve'){
+    draftRequest.controller.abort();
+    return;
+  }
+  void draftJob('solve','正在搜索通关路线…',{board:draft},({status,route})=>{
+    if(route){
+      draft.solution=route;
+      $('solution-panel').open=true;
+    }
+    updateDraft(status==='solved'?'已验解，步骤见下方。':'已验解，这个盘面没有通关路线。');
+  });
+});
+function applyDraft(demonstrate){
+  if(draftRequest||!draft)return;
   $('editor').close();
   load(draft);
-});
+  if(demonstrate)void startDemo();
+}
+$('apply').addEventListener('click',()=>applyDraft(false));
+$('demo-draft').addEventListener('click',()=>applyDraft(true));
+$('editor').addEventListener('close',()=>draftRequest?.controller.abort());
 $('edit-map').addEventListener('click',event=>{
   const button=event.target.closest('button[data-cell],button[data-vertex]');
   if(button)editAt(button);
@@ -423,10 +508,9 @@ $('demo-start').addEventListener('click',()=>void startDemo());
 $('demo-toggle').addEventListener('click',toggleDemo);
 $('demo-stop').addEventListener('click',stopDemo);
 $('edit-open').addEventListener('click',()=>{
-  if(busy||demo||demoPending)return;
+  if(busy||demo||demoPending||draftRequest)return;
   draft=structuredClone(board);
   draftDifficulty=board.difficulty??draftDifficulty;
-  verifiedDraft=draft.solution;
   updateDraft();
   $('editor').showModal();
 });
@@ -453,7 +537,7 @@ document.addEventListener('keydown',event=>{
 setupMusic($('music'),$('music-toggle'));
 refresh();
 try{
-  stage=createStage($('canvas-host'),chooseCell,showCameraMode);
+  stage=createStage($('canvas-host'),chooseCell,showCameraMode,$('music'));
   stage.setup(board,state);
   note('舞者与舞台加载中…');
   stage.dancers.loaded.then(()=>{

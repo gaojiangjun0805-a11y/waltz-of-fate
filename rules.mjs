@@ -164,13 +164,19 @@ export function split(board,state,axis) {
   return { ok:true, feet, directions, shifts, next:{ ...state, dots, phase:'move' } };
 }
 
-export function findSolution(board,limit=40000) {
+export function analyzeSolution(board,limit=Infinity) {
   const path=[];
   const distance = p => Math.abs(p[0]-board.end[0])+Math.abs(p[1]-board.end[1]);
   const moveKeys = Object.keys(moves), axisKeys = Object.keys(axes);
+  let exhausted=false;
   function search(state,maxDepth) {
     if (state.phase === 'won') return true;
-    if (maxDepth < distance(state.pos) || --limit < 0) return false;
+    if (maxDepth < distance(state.pos)) return false;
+    if (limit===0) {
+      exhausted=true;
+      return false;
+    }
+    limit--;
     const spreading = state.phase === 'split';
     const choices = spreading ? axisKeys : [...moveKeys].sort((a,b) =>
       distance(add(state.pos,moves[a]))-distance(add(state.pos,moves[b])));
@@ -180,13 +186,45 @@ export function findSolution(board,limit=40000) {
       path.push(key);
       if (search(action.next,maxDepth-Number(!spreading))) return true;
       path.pop();
+      if(exhausted)return false;
     }
     return false;
   }
-  for (let depth=distance(board.start); depth<board.n**2 && limit>0; depth+=2) {
-    if (search(prepare(board),depth)) return path.slice();
+  const initial=prepare(board);
+  for (let depth=distance(board.start); depth<board.n**2&&!exhausted; depth+=2) {
+    if (search(initial,depth)) return { status:'solved', route:path.slice() };
   }
-  return null;
+  return { status:exhausted?'limit':'unsolvable', route:null };
+}
+
+export function findSolution(board,limit=40000) {
+  return analyzeSolution(board,limit).route;
+}
+
+function replay(board,route,record) {
+  let state=prepare(board);
+  for(const key of route){
+    const spreading=state.phase==='split';
+    const action=spreading?split(board,state,key):step(board,state,key);
+    if(!action.ok)return false;
+    if(record)record(state,key,action);
+    state=action.next;
+  }
+  return state.phase==='won';
+}
+
+export function solutionSteps(board,route){
+  const steps=[];
+  const valid=replay(board,route,(state,key,action)=>{
+    if(state.phase==='split'){
+      steps.push({ kind:'split', key, from:state.pos, feet:action.feet,
+        arrows:action.feet.map(cell=>arrowAt(board,cell)) });
+    } else {
+      steps.push({ kind:'move', key, from:state.pos, to:action.to, arrow:arrowAt(board,action.to) });
+    }
+  });
+  if(!valid)throw new Error('Cannot describe an incomplete or illegal solution');
+  return steps;
 }
 
 export function sample() {
@@ -198,46 +236,57 @@ export function sample() {
 }
 
 export const difficultyLevels = { easy:'入门', normal:'标准', hard:'困难' };
-const dotDensity = { easy:.20, normal:.34, hard:.44 };
+const dotDensity = { easy:.20, normal:.36, hard:.56 };
 
-// Each preset gets its own verified candidates. A bounded second seed keeps
-// unusually unlucky random draws from returning a board outside the preset.
-export function newPuzzle(n,seed=Math.floor(Math.random()*4294967296),difficulty='normal') {
-  const level = Object.hasOwn(dotDensity,difficulty) ? difficulty : 'normal';
-  const hard = level === 'hard';
-  const start = n === 4 ? (hard ? [1,0] : [0,0]) : [1,1];
-  const end = n === 4 ? [3,3] : [n-2,n-2];
-  const distance = end[0]-start[0]+end[1]-start[1];
-  const options = Object.keys(moves);
-  const target = Math.round(n*n*dotDensity[level])+1;
-  const name = '生成题 '+String((seed>>>0)%10000).padStart(4,'0');
+export function suggestedDots(n,difficulty){
+  return Math.round((n+1)**2*(dotDensity[difficulty]??dotDensity.normal));
+}
 
-  function candidates(seed, attempts) {
-    let q=seed>>>0;
-    const random = () => ((q=(Math.imul(q,1664525)+1013904223)>>>0)/4294967296);
-    for (let attempt=0; attempt<attempts; attempt++){
-      const [x,y]=start;
-      // The hard preset closes the two direct exits toward the finish.
-      const dots=hard?[[x+1,y],[x+1,y+1],[x,y+1]]:[];
-      const taken=new Set(dots.map(vertexKey));
-      while (dots.length<target) {
-        const p=[Math.floor(random()*(n+1)),Math.floor(random()*(n+1))];
-        const key=vertexKey(p);
-        if (!taken.has(key)) { taken.add(key); dots.push(p); }
-      }
-      const arrows=Array.from({length:n},() => Array.from({length:n},() => options[Math.floor(random()*4)]));
-      const board={ n,name,start,end,arrows,dots,difficulty:level };
-      const solution=findSolution(board,hard?8000:4000);
-      if (!solution) continue;
-      if (level==='easy' && solution.filter(key=>key in moves).length!==distance) continue;
-      return { ...board, solution };
-    }
-    return null;
+export function newPuzzle(n,seed=Math.floor(Math.random()*4294967296),difficulty='normal',count){
+  const level = Object.hasOwn(dotDensity,difficulty)?difficulty:'normal';
+  const hard=level==='hard';
+  const start=n===4?(hard?[1,0]:[0,0]):[1,1];
+  const end=n===4?[3,3]:[n-2,n-2];
+  const capacity=(n+1)**2;
+  const target=count??suggestedDots(n,level);
+  if(!Number.isInteger(target)||target<0||target>capacity)throw new RangeError('Point count must fit the vertex grid.');
+
+  let q=seed>>>0;
+  const random=()=>((q=(Math.imul(q,1664525)+1013904223)>>>0)/4294967296);
+  const options=Object.keys(moves);
+  const arrows=Array.from({length:n},()=>Array.from({length:n},()=>options[Math.floor(random()*4)]));
+  const [x,y]=start;
+  // Closing the two direct exits gives the hard layout an initial detour.
+  const entrance=hard&&target>=3?[[x+1,y],[x+1,y+1],[x,y+1]]:[];
+  const taken=new Set(entrance.map(vertexKey));
+  const vertices=[];
+  for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+    const p=[x,y];
+    if(!taken.has(vertexKey(p)))vertices.push(p);
   }
-
-  const first=candidates(seed,36);
-  if (first) return first;
-  const backup=candidates(n*7369+221,230);
-  if (backup) return backup;
-  throw new Error('Could not generate a verified puzzle for this size and difficulty.');
+  for(let i=vertices.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [vertices[i],vertices[j]]=[vertices[j],vertices[i]];
+  }
+  const name='生成题 '+String((seed>>>0)%10000).padStart(4,'0');
+  const board={n,name,start,end,arrows,dots:entrance,difficulty:level};
+  if(target===capacity){
+    board.dots.push(...vertices);
+    return board;
+  }
+  if(target<=entrance.length)return board;
+  // Place points around a route drawn on the sparse layout when possible.
+  // A dense count is always honored even if additional points close that route.
+  const guide=findSolution(board,3000);
+  const deferred=[];
+  for(const vertex of vertices){
+    if(board.dots.length===target)break;
+    board.dots.push(vertex);
+    if(guide&&!replay(board,guide)){
+      board.dots.pop();
+      deferred.push(vertex);
+    }
+  }
+  board.dots.push(...deferred.slice(0,target-board.dots.length));
+  return board;
 }

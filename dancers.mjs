@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { splitReach } from './rules.mjs';
+import { splitReach } from './rules.mjs?v=4';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const worldPosition = object => object.getWorldPosition(vec());
@@ -10,19 +10,16 @@ const lerp = THREE.MathUtils.lerp;
 const ease = t => t*t*(3-2*t);
 const clamp = THREE.MathUtils.clamp;
 export const idleTurnRate = Math.PI/8;
-const idleBeat = 2/3;
-
-function idleFoot(foot,center,elapsed,opposite){
-  const phase=(elapsed/idleBeat+Number(opposite))%2;
+function idleFoot(foot,center,beat,opposite){
   const point=foot.clone().sub(center).setY(0);
   point.clampLength(0,.36);
-  if(phase>=1){
-    point.applyAxisAngle(up,idleTurnRate*idleBeat*(phase-1));
+  if((beat.index+Number(opposite))%2!==0){
+    point.applyAxisAngle(up,idleTurnRate*beat.elapsed);
     return point.add(center).setY(foot.y);
   }
-  const old=point.clone().applyAxisAngle(up,idleTurnRate*idleBeat*(phase+1));
-  const next=point.applyAxisAngle(up,-idleTurnRate*idleBeat*(1-phase));
-  return old.lerp(next,ease(phase)).add(center).setY(foot.y+.039*Math.sin(Math.PI*phase));
+  const old=point.clone().applyAxisAngle(up,idleTurnRate*(beat.elapsed+beat.preceding));
+  const next=point.applyAxisAngle(up,-idleTurnRate*beat.remaining);
+  return old.lerp(next,ease(beat.fraction)).add(center).setY(foot.y+.039*Math.sin(Math.PI*beat.fraction));
 }
 
 function aim(bone, child, target) {
@@ -116,9 +113,11 @@ export class Dancers {
     // Either dancer can take either side of the chosen axis.
     const offset=axisAngle-pairAngle;
     const nearestAxis=Math.atan2(Math.sin(2*offset),Math.cos(2*offset))/2;
-    const idleMix=idle?.mix??0;
-    const measure=idle?Math.sin(Math.PI*((idle.elapsed/(3*idleBeat))%1)):0;
-    const sway=idleMix*Math.sin((idle?.elapsed??0)*Math.PI)*.022;
+    const standingMix=idle?.mix??0;
+    const idleMix=idle?.beat?standingMix:0;
+    const beatPosition=idle?.beat?idle.beat.index+idle.beat.fraction:0;
+    const measure=Math.sin(Math.PI*((beatPosition/3)%1));
+    const sway=idleMix*Math.sin(beatPosition*Math.PI/3)*.018;
     const angle=pairAngle+nearestAxis*ease(turn)+sway;
     const across=vec(Math.cos(angle),0,Math.sin(angle));
     const cross=vec(-across.z,0,across.x);
@@ -137,16 +136,17 @@ export class Dancers {
       const face=front.clone().multiplyScalar(lerp(i===0?.51:.32,.72,amount)).addScaledVector(outward,-lerp(.93,.28,amount)).normalize();
       const yaw=Math.atan2(face.x,face.z);
       const root=center.clone().addScaledVector(outward,separation).addScaledVector(cross,sign*.022);
-      root.y=.04+lift-amount*.185+.040*measure**2*idleMix+Math.sin(time*2.2+i*.55)*.006+celebration*.015;
+      root.y=.04+lift-amount*.185-.078*standingMix+.024*measure**2*idleMix
+        +Math.sin(time*2.2+i*.55)*.006+celebration*.015;
       const extended=i===0?1:0;
       const feet=dancer.legs.map((leg,j) => {
         const foot=leg.rest.clone();
         foot.x*=1-.30*gather;
         foot.applyAxisAngle(up,yaw).add(root);
         const swing=(j===i?gait:-gait);
-        foot.y=leg.rest.y+.025+Math.max(0,swing)*.078;
+        foot.y=leg.rest.y+lerp(.025,-.004,standingMix)+Math.max(0,swing)*.078;
         if(idleMix>0){
-          foot.lerp(idleFoot(foot,center,idle.elapsed,j!==i),idleMix);
+          foot.lerp(idleFoot(foot,center,idle.beat,j!==i),idleMix);
         }
         foot.addScaledVector(travel,swing*stride);
         if (amount>0) {

@@ -140,6 +140,14 @@ select { border-radius:5px; padding:7px 10px; border:1px solid #59534c; backgrou
 .tool-hint,.draft-status { margin:0; font-size:12px; line-height:1.5 }
 .tool-hint { color:var(--muted) }
 .draft-status { color:var(--mint); min-height:20px }
+.point-field { display:flex; align-items:center; gap:7px; color:var(--muted) }
+.point-field input { width:68px; color:var(--ink); background:#222529; border:1px solid #4a4846; border-radius:5px; padding:6px 7px; font:inherit; font-variant-numeric:tabular-nums }
+.point-field input:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
+.solution-panel { margin-top:17px; padding:8px 11px; border:1px solid #3d3d3e; border-radius:6px; background:#1d2022; color:var(--ink) }
+.solution-panel summary { cursor:pointer; padding:5px 0; color:var(--mint); font-size:13px }
+.solution-panel ol { margin:6px 0 2px; max-height:175px; overflow:auto; padding-left:2em; font-size:12px; line-height:1.7 }
+.solution-panel li { padding:3px 0; border-bottom:1px solid #393837 }
+.solution-panel li:last-child { border-bottom:none }
 .dialog-footer { justify-content:flex-end; margin-top:17px }
 .rules-copy { color:#dacfc0; line-height:1.75; padding:0 3px }
 .rules-copy strong { color:var(--gold) }
