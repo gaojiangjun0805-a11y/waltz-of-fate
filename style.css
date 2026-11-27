@@ -193,6 +193,7 @@ select { border-radius:5px; padding:7px 10px; border:1px solid #59534c; backgrou
   .editor-layout { grid-template-columns:1fr; gap:17px }
   #edit-map { width:min(100%,310px); margin:auto }
   .editor-tools { gap:11px }
+  .dialog-footer { position:sticky; bottom:0; z-index:6; background:#202326; padding:8px 0 1px }
   .button { padding:0 11px }
   .stage-title { gap:6px }
 }
