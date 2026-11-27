@@ -1,0 +1,173 @@
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { splitReach } from './rules.mjs';
+
+const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const worldPosition = object => object.getWorldPosition(vec());
+const worldQuaternion = object => object.getWorldQuaternion(new THREE.Quaternion());
+const up = vec(0,1,0);
+const lerp = THREE.MathUtils.lerp;
+const ease = t => t*t*(3-2*t);
+const clamp = THREE.MathUtils.clamp;
+export const idleTurnRate = Math.PI/8;
+const idleBeat = 2/3;
+
+function idleFoot(foot,center,elapsed,opposite){
+  const phase=(elapsed/idleBeat+Number(opposite))%2;
+  const point=foot.clone().sub(center).setY(0);
+  point.clampLength(0,.36);
+  if(phase>=1){
+    point.applyAxisAngle(up,idleTurnRate*idleBeat*(phase-1));
+    return point.add(center).setY(foot.y);
+  }
+  const old=point.clone().applyAxisAngle(up,idleTurnRate*idleBeat*(phase+1));
+  const next=point.applyAxisAngle(up,-idleTurnRate*idleBeat*(1-phase));
+  return old.lerp(next,ease(phase)).add(center).setY(foot.y+.039*Math.sin(Math.PI*phase));
+}
+
+function aim(bone, child, target) {
+  const origin = worldPosition(bone);
+  const initial = worldPosition(child).sub(origin).normalize();
+  const direction = target.clone().sub(origin).normalize();
+  const rotation = new THREE.Quaternion().setFromUnitVectors(initial,direction);
+  const goal = rotation.multiply(worldQuaternion(bone));
+  bone.quaternion.copy(worldQuaternion(bone.parent).invert().multiply(goal));
+  bone.updateMatrixWorld(true);
+}
+
+function solve(chain,target,pole) {
+  const { upper, lower, end, a, b } = chain;
+  const start = worldPosition(upper);
+  const direction = target.clone().sub(start);
+  const distance = clamp(direction.length(),.04,a+b-.004);
+  direction.normalize();
+  const bend = pole.clone().addScaledVector(direction,-pole.dot(direction)).normalize();
+  const midpoint = (a*a-b*b+distance*distance)/(2*distance);
+  const height = Math.sqrt(Math.max(0,a*a-midpoint*midpoint));
+  const joint = start.clone().addScaledVector(direction,midpoint).addScaledVector(bend,height);
+  aim(upper,lower,joint);
+  aim(lower,end,target);
+}
+
+class Dancer {
+  constructor(model,scale) {
+    this.anchor = new THREE.Group();
+    this.anchor.scale.setScalar(scale);
+    this.anchor.add(model);
+    this.anchor.updateMatrixWorld(true);
+    const bones = new Map();
+    model.traverse(o => {
+      if (o.isBone) bones.set(o.name,o);
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = false;
+        if (o.isSkinnedMesh) o.frustumCulled = false;
+      }
+    });
+    const get = name => bones.get(name);
+    this.rest = [...bones.values()].map(b => [b,b.quaternion.clone()]);
+    this.spine = get('spine02');
+    this.head = get('head');
+    const chain = (upper,lower,end) => {
+      const bones = [upper,lower,end].map(get);
+      const [p,q,r] = bones.map(worldPosition);
+      return { upper:bones[0], lower:bones[1], end:bones[2],
+        a:p.distanceTo(q), b:q.distanceTo(r), rest:r, endQ:worldQuaternion(bones[2]) };
+    };
+    this.legs=['L','R'].map(side => chain('thigh_'+side,'calf_'+side,'foot_'+side));
+    this.arms=['L','R'].map(side => chain('upperarm_'+side,'lowerarm_'+side,'hand_'+side));
+  }
+
+  pose(root,yaw,feet,arms,lean=0) {
+    this.anchor.position.copy(root);
+    this.anchor.rotation.y=yaw;
+    this.rest.forEach(([bone,q]) => bone.quaternion.copy(q));
+    this.spine.rotateZ(lean/2);
+    this.head.rotateZ(-lean/4);
+    this.anchor.updateMatrixWorld(true);
+    const forward=vec(Math.sin(yaw),0,Math.cos(yaw));
+    const torsoQ=worldQuaternion(this.anchor);
+    this.legs.forEach((chain,i) => {
+      solve(chain,feet[i],forward);
+      const q=torsoQ.clone().multiply(chain.endQ);
+      chain.end.quaternion.copy(worldQuaternion(chain.end.parent).invert().multiply(q));
+      chain.end.updateMatrixWorld(true);
+    });
+    this.arms.forEach((chain,i) => solve(chain,arms[i],vec(i===0?.55:-.55,-.8,.36).applyAxisAngle(up,yaw)));
+  }
+}
+
+export class Dancers {
+  constructor(group) {
+    this.group=group;
+    this.actors=[];
+    const loader=new GLTFLoader();
+    this.loaded=Promise.all([
+      loader.loadAsync('./assets/dancer-midnight.glb'),
+      loader.loadAsync('./assets/dancer-ivory.glb')
+    ]).then(models => {
+      this.actors=models.map((m,i)=>new Dancer(m.scene,i===0?.92:.91));
+      this.group.add(...this.actors.map(a=>a.anchor));
+    });
+  }
+
+  place(center, { pairAngle=0, axis=[1,0], turn=0, stretch=0, walking=null, idle=null, time=0, celebration=0 } = {}) {
+    const axisAngle=Math.atan2(axis[1],axis[0]);
+    // Either dancer can take either side of the chosen axis.
+    const offset=axisAngle-pairAngle;
+    const nearestAxis=Math.atan2(Math.sin(2*offset),Math.cos(2*offset))/2;
+    const idleMix=idle?.mix??0;
+    const measure=idle?Math.sin(Math.PI*((idle.elapsed/(3*idleBeat))%1)):0;
+    const sway=idleMix*Math.sin((idle?.elapsed??0)*Math.PI)*.022;
+    const angle=pairAngle+nearestAxis*ease(turn)+sway;
+    const across=vec(Math.cos(angle),0,Math.sin(angle));
+    const cross=vec(-across.z,0,across.x);
+    const {ankle:reach,support}=splitReach(...axis);
+    const amount=ease(stretch);
+    const separation=lerp(.245,reach-.43,amount);
+    const gait=walking?Math.sin(walking.t*Math.PI*2):0;
+    const travel=walking?vec(walking.d[0],0,walking.d[1]):vec();
+    const stride=walking?[.19,.18,.12][walking.beat]:0;
+    const lift=walking?Math.sin(walking.t*Math.PI)*[.032,.068,.035][walking.beat]:0;
+    const gather=walking?.beat===2?Math.sin(walking.t*Math.PI):0;
+    for (const [i,dancer] of this.actors.entries()) {
+      const sign=i===0?-1:1;
+      const outward=across.clone().multiplyScalar(sign);
+      const front=cross.clone();
+      const face=front.clone().multiplyScalar(lerp(i===0?.51:.32,.72,amount)).addScaledVector(outward,-lerp(.93,.28,amount)).normalize();
+      const yaw=Math.atan2(face.x,face.z);
+      const root=center.clone().addScaledVector(outward,separation).addScaledVector(cross,sign*.022);
+      root.y=.04+lift-amount*.185+.040*measure**2*idleMix+Math.sin(time*2.2+i*.55)*.006+celebration*.015;
+      const extended=i===0?1:0;
+      const feet=dancer.legs.map((leg,j) => {
+        const foot=leg.rest.clone();
+        foot.x*=1-.30*gather;
+        foot.applyAxisAngle(up,yaw).add(root);
+        const swing=(j===i?gait:-gait);
+        foot.y=leg.rest.y+.025+Math.max(0,swing)*.078;
+        if(idleMix>0){
+          foot.lerp(idleFoot(foot,center,idle.elapsed,j!==i),idleMix);
+        }
+        foot.addScaledVector(travel,swing*stride);
+        if (amount>0) {
+          const target=center.clone().addScaledVector(outward,j===extended?reach:support);
+          target.addScaledVector(face,-.045);
+          target.y=leg.rest.y+.025;
+          foot.lerp(target,amount);
+          if(j===extended) foot.y+=Math.sin(amount*Math.PI)*.13;
+        }
+        return foot;
+      });
+      const height=i===0?1.14:1.105;
+      const joined=center.clone().addScaledVector(cross,lerp(-.32,.16,amount));
+      joined.y=1.23+celebration*.16-amount*.17;
+      const upper=center.clone().addScaledVector(outward,-.12).addScaledVector(cross,.19);
+      upper.y=height+.06+celebration*.09;
+      const open=root.clone().addScaledVector(front,.33).addScaledVector(outward,.36);
+      open.y=height+.18+celebration*.25;
+      upper.lerp(open,amount);
+      const arms=i===0?[joined,upper]:[upper,joined];
+      dancer.pose(root,yaw,feet,arms,sign*(amount*.15+.057*gait+.034*measure*idleMix));
+    }
+  }
+}

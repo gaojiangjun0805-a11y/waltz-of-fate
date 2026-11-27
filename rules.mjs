@@ -1,0 +1,243 @@
+export const moves = { U:[0,-1], L:[-1,0], D:[0,1], R:[1,0] };
+export const axes = { horizontal:[1,0], vertical:[0,1], diagonal:[1,1], anti:[1,-1] };
+export const splitReach = (dx,dy) => dx&&dy ? {ankle:1.39,support:.59} : {ankle:.99,support:.31};
+export const symbols = { U:'↑', L:'←', D:'↓', R:'→' };
+export const same = (a,b) => a[0] === b[0] && a[1] === b[1];
+export const inside = (n,[x,y]) => x >= 0 && y >= 0 && x < n && y < n;
+export const add = ([x,y],[dx,dy]) => [x+dx,y+dy];
+const vertexKey = ([x,y]) => x + 32*y;
+const mark = (n,[x,y]) => 1n << BigInt(y*n+x);
+const wrap = (x,n) => (x+n)%n;
+export const arrowAt = (board,p) => same(board.start,p) || same(board.end,p) ? '' : board.arrows[p[1]][p[0]];
+export const visited = (board, state, p) => (state.visited & mark(board.n,p)) !== 0n;
+
+export function prepare(board) {
+  return { pos:board.start, dots:board.dots, count:0, phase:'move', visited:mark(board.n,board.start) };
+}
+
+export function edges(dots) {
+  const lookup = new Map(dots.map((point,index) => [vertexKey(point),index]));
+  return dots.flatMap(([x,y], i) => [[x+1,y],[x,y+1]]
+    .filter(p => lookup.has(vertexKey(p)))
+    .map(b => ({ a:[x,y], b, i, j:lookup.get(vertexKey(b)) })));
+}
+
+function obstacle(dots, from, to) {
+  const lookup = new Set(dots.map(vertexKey));
+  const [x,y] = from;
+  const [dx,dy] = [to[0]-x, to[1]-y];
+  if (dx && dy) {
+    const vertex = [x+(dx>0?1:0), y+(dy>0?1:0)];
+    if (lookup.has(vertexKey(vertex))) return 'point';
+    // A unit diagonal through an adjacent cell meets grid lines only at this vertex.
+    return '';
+  }
+  const a = [x+Number(dx>0),y+Number(dy>0)];
+  const b = add(a,[Math.abs(dy),Math.abs(dx)]);
+  return lookup.has(vertexKey(a)) && lookup.has(vertexKey(b)) ? 'edge' : '';
+}
+
+function shift(board,dots,dir, landing=null) {
+  const [dx,dy] = moves[dir];
+  const dim = dx ? 1 : 0;
+  const q = dots.map(point => {
+    const moved = !landing || point[dim] === landing[dim] || point[dim] === landing[dim]+1;
+    const target = moved ? add(point,[dx,dy]) : point;
+    const to = target.map(v => wrap(v,board.n+1));
+    return { from:point, to, wrapped:!same(to,target), moved };
+  });
+  return { dots:q.map(p => p.to), tracks:q, dir };
+}
+
+function swept(dots, landing, dir) {
+  const [dx,dy] = moves[dir];
+  const [x,y] = landing;
+  // The only beam that can sweep a cell center is its boundary
+  // perpendicular to the shift, moving from the trailing side to the leading side.
+  const a = [x+Number(dx<0), y+Number(dy<0)];
+  const b = add(a,[Math.abs(dy),Math.abs(dx)]);
+  const lookup = new Set(dots.map(vertexKey));
+  return lookup.has(vertexKey(a)) && lookup.has(vertexKey(b));
+}
+
+export function step(board,state,dir) {
+  if (state.phase !== 'move' || !moves[dir]) return { ok:false, reason:'phase' };
+  const to = add(state.pos,moves[dir]);
+  if (!inside(board.n,to)) return { ok:false, reason:'outside' };
+  if (visited(board,state,to)) return { ok:false, reason:'repeat' };
+  const blocked = obstacle(state.dots,state.pos,to);
+  if (blocked) return { ok:false, reason:blocked, to };
+  const arrow = arrowAt(board,to);
+  const shifts = arrow ? [shift(board,state.dots,arrow,to)] : [];
+  if (arrow && swept(state.dots,to,arrow)) return { ok:false, reason:'sweep', to, shifts };
+  const count = state.count+1;
+  return {
+    ok:true, to, shifts,
+    next:{ pos:to, dots:shifts[0]?.dots ?? state.dots, count,
+      visited:state.visited|mark(board.n,to),
+      phase:same(board.end,to) ? 'won' : count%3 === 0 ? 'split' : 'move' }
+  };
+}
+
+const cross = ([x,y],[u,v]) => x*v-y*u;
+const subtract = ([x,y],[u,v]) => [x-u,y-v];
+const dot = ([x,y],[u,v]) => x*u+y*v;
+const epsilon = 1e-9;
+
+// First contact of a point moving from from to to with the fixed segment a–b.
+function segmentContact(from,to,a,b){
+  const motion=subtract(to,from), edge=subtract(b,a), offset=subtract(a,from);
+  const determinant=cross(motion,edge);
+  if(Math.abs(determinant)>epsilon){
+    const t=cross(offset,edge)/determinant;
+    const u=cross(offset,motion)/determinant;
+    return t>=-epsilon&&t<=1+epsilon&&u>=-epsilon&&u<=1+epsilon?Math.max(0,Math.min(1,t)):Infinity;
+  }
+  const length=dot(motion,motion);
+  if(length<epsilon)return Infinity;
+  if(Math.abs(cross(offset,motion))>epsilon)return Infinity;
+  const first=dot(offset,motion)/length, last=dot(subtract(b,from),motion)/length;
+  if(Math.max(first,last)<-epsilon||Math.min(first,last)>1+epsilon)return Infinity;
+  return Math.max(0,Math.min(first,last));
+}
+
+function sweptContact(a,b,delta,leg){
+  const [from,to]=leg;
+  if(segmentContact(from,to,a,b)!==Infinity)return 0;
+  return Math.min(
+    segmentContact(a,add(a,delta),from,to),
+    segmentContact(b,add(b,delta),from,to),
+    segmentContact(from,subtract(from,delta),a,b),
+    segmentContact(to,subtract(to,delta),a,b)
+  );
+}
+
+function splitSweep(state,feet,shift,delta){
+  const center=add(state.pos,[.5,.5]);
+  const legs=feet.map(p=>{
+    const [dx,dy]=subtract(p,state.pos);
+    const near=splitReach(dx,dy).support/Math.hypot(dx,dy);
+    return [add(center,[dx*near,dy*near]),add(p,[.5,.5])];
+  });
+  let hit=null;
+  for(const {a,b,i,j} of edges(state.dots)){
+    if(shift.tracks[i].wrapped||shift.tracks[j].wrapped)continue;
+    legs.forEach((leg,index)=>{
+      const time=sweptContact(a,b,delta,leg);
+      if(time<=1&&(!hit||time<hit.time-epsilon))hit={time,leg:index};
+    });
+  }
+  if(hit)return hit;
+
+  // A beam that reappears at the far edge has no in-board sweep path.
+  // Its final position can still make contact with a leg that is held out.
+  for(const {a,b} of edges(shift.dots)){
+    const leg=legs.findIndex(([from,to])=>segmentContact(from,to,a,b)!==Infinity);
+    if(leg!==-1)return {time:1,leg};
+  }
+  return null;
+}
+
+export function split(board,state,axis) {
+  if (state.phase !== 'split' || !axes[axis]) return { ok:false, reason:'phase' };
+  const [dx,dy] = axes[axis];
+  const feet = [add(state.pos,[-dx,-dy]), add(state.pos,[dx,dy])];
+  if (feet.some(p => !inside(board.n,p))) return { ok:false, reason:'outside', feet };
+  const blocked = feet.map(p => obstacle(state.dots,state.pos,p));
+  const reason = blocked.find(Boolean);
+  if (reason) return { ok:false, reason, feet, blocked };
+  // Apply both directions simultaneously. Sequential wrapping is commutative on the vertex grid.
+  const directions = feet.map(p => arrowAt(board,p)).filter(Boolean);
+  const [dxTotal,dyTotal] = directions.reduce((v,d) => add(v,moves[d]),[0,0]);
+  const tracks = state.dots.map(from => {
+    const target = add(from,[dxTotal,dyTotal]);
+    const to = target.map(v => wrap(v,board.n+1));
+    return { from,to,wrapped:!same(to,target),moved:!same(from,to) };
+  });
+  const dots = tracks.map(p => p.to);
+  const globalShift = { dots,tracks,global:true };
+  const shifts = directions.length ? [globalShift] : [];
+  if(dxTotal||dyTotal){
+    const hit=splitSweep(state,feet,globalShift,[dxTotal,dyTotal]);
+    if(hit)return { ok:false,reason:'splitSweep',feet,shifts,hit };
+  }
+  return { ok:true, feet, directions, shifts, next:{ ...state, dots, phase:'move' } };
+}
+
+export function findSolution(board,limit=40000) {
+  const path=[];
+  const distance = p => Math.abs(p[0]-board.end[0])+Math.abs(p[1]-board.end[1]);
+  const moveKeys = Object.keys(moves), axisKeys = Object.keys(axes);
+  function search(state,maxDepth) {
+    if (state.phase === 'won') return true;
+    if (maxDepth < distance(state.pos) || --limit < 0) return false;
+    const spreading = state.phase === 'split';
+    const choices = spreading ? axisKeys : [...moveKeys].sort((a,b) =>
+      distance(add(state.pos,moves[a]))-distance(add(state.pos,moves[b])));
+    for (const key of choices) {
+      const action = spreading ? split(board,state,key) : step(board,state,key);
+      if (!action.ok) continue;
+      path.push(key);
+      if (search(action.next,maxDepth-Number(!spreading))) return true;
+      path.pop();
+    }
+    return false;
+  }
+  for (let depth=distance(board.start); depth<board.n**2 && limit>0; depth+=2) {
+    if (search(prepare(board),depth)) return path.slice();
+  }
+  return null;
+}
+
+export function sample() {
+  return {
+    n:6, name:'原图样题', start:[1,1], end:[4,4],
+    arrows:['RLRDUD','U LURL','LURDRD','DRULDU','DLRR D','UDLULR'].map(row => [...row].map(c => c.trim())),
+    dots:[[2,0],[4,0],[0,1],[1,1],[4,1],[2,2],[3,3],[5,3],[1,4],[6,4],[3,5],[5,5],[2,6],[6,6]]
+  };
+}
+
+export const difficultyLevels = { easy:'入门', normal:'标准', hard:'困难' };
+const dotDensity = { easy:.20, normal:.34, hard:.44 };
+
+// Each preset gets its own verified candidates. A bounded second seed keeps
+// unusually unlucky random draws from returning a board outside the preset.
+export function newPuzzle(n,seed=Math.floor(Math.random()*4294967296),difficulty='normal') {
+  const level = Object.hasOwn(dotDensity,difficulty) ? difficulty : 'normal';
+  const hard = level === 'hard';
+  const start = n === 4 ? (hard ? [1,0] : [0,0]) : [1,1];
+  const end = n === 4 ? [3,3] : [n-2,n-2];
+  const distance = end[0]-start[0]+end[1]-start[1];
+  const options = Object.keys(moves);
+  const target = Math.round(n*n*dotDensity[level])+1;
+  const name = '生成题 '+String((seed>>>0)%10000).padStart(4,'0');
+
+  function candidates(seed, attempts) {
+    let q=seed>>>0;
+    const random = () => ((q=(Math.imul(q,1664525)+1013904223)>>>0)/4294967296);
+    for (let attempt=0; attempt<attempts; attempt++){
+      const [x,y]=start;
+      // The hard preset closes the two direct exits toward the finish.
+      const dots=hard?[[x+1,y],[x+1,y+1],[x,y+1]]:[];
+      const taken=new Set(dots.map(vertexKey));
+      while (dots.length<target) {
+        const p=[Math.floor(random()*(n+1)),Math.floor(random()*(n+1))];
+        const key=vertexKey(p);
+        if (!taken.has(key)) { taken.add(key); dots.push(p); }
+      }
+      const arrows=Array.from({length:n},() => Array.from({length:n},() => options[Math.floor(random()*4)]));
+      const board={ n,name,start,end,arrows,dots,difficulty:level };
+      const solution=findSolution(board,hard?8000:4000);
+      if (!solution) continue;
+      if (level==='easy' && solution.filter(key=>key in moves).length!==distance) continue;
+      return { ...board, solution };
+    }
+    return null;
+  }
+
+  const first=candidates(seed,36);
+  if (first) return first;
+  const backup=candidates(n*7369+221,230);
+  if (backup) return backup;
+  throw new Error('Could not generate a verified puzzle for this size and difficulty.');
+}

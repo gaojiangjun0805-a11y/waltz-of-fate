@@ -1,0 +1,4 @@
+舞者是为《命运华尔兹》生成的数字角色。人物人体网格、骨骼及肤色贴图来自 ManuelbastioniLAB / MB-Lab 人物数据库。燕尾服、领结、舞裙、舞鞋及发型为本项目制作。动作由程序实时求解骨骼姿态。
+
+ManuelbastioniLAB © 2015–2018 Manuel Bastioni
+角色资产依据 MB-Lab 的 AGPL-3.0 条款提供，详见同目录 MB-Lab-LICENSE.txt。
