@@ -31,7 +31,6 @@ function aim(bone, child, target) {
   const rotation = new THREE.Quaternion().setFromUnitVectors(initial,direction);
   const goal = rotation.multiply(worldQuaternion(bone));
   bone.quaternion.copy(worldQuaternion(bone.parent).invert().multiply(goal));
-  bone.updateMatrixWorld(true);
 }
 
 function solve(chain,target,pole) {
@@ -85,7 +84,6 @@ class Dancer {
     if(step)this.waist.rotateZ(lean*.32);
     this.spine.rotateZ(lean/2);
     this.head.rotateZ(-lean*(step ? .53 : .25));
-    this.anchor.updateMatrixWorld(true);
     const forward=vec(Math.sin(yaw),0,Math.cos(yaw));
     const torsoQ=worldQuaternion(this.anchor);
     this.legs.forEach((chain,i) => {
@@ -95,7 +93,6 @@ class Dancer {
           .multiply(new THREE.Quaternion().setFromAxisAngle(right,step.pitch)).multiply(chain.endQ)
         : torsoQ.clone().multiply(chain.endQ);
       chain.end.quaternion.copy(worldQuaternion(chain.end.parent).invert().multiply(q));
-      chain.end.updateMatrixWorld(true);
     });
     this.arms.forEach((chain,i) => {
       solve(chain,arms[i],vec(i===0?.55:-.55,-.8,.36).applyAxisAngle(up,yaw));
@@ -112,8 +109,8 @@ function loadModels(){
   if(!waltzModels){
     const loader=new GLTFLoader();
     waltzModels=Promise.all([
-      loader.loadAsync('./assets/dancer-midnight.glb'),
-      loader.loadAsync('./assets/dancer-ivory.glb')
+      loader.loadAsync('./assets/dancer-midnight-lite.glb'),
+      loader.loadAsync('./assets/dancer-ivory-lite.glb')
     ]);
   }
   return waltzModels;

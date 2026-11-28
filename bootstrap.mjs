@@ -20,7 +20,7 @@ if(duo){
   $('editor-hint').textContent='选择工具后点格子设置起点、终点或箭头。点击交叉点可增减红点。';
   document.querySelector('[data-tool="start"]').textContent='甲起点';
   document.querySelector('[data-tool="otherStart"]').hidden=false;
-  await import('./duo.mjs?v=8');
+  await import('./duo.mjs?v=9');
 }else{
-  await import('./app.mjs?v=8');
+  await import('./app.mjs?v=9');
 }

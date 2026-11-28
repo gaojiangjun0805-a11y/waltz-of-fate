@@ -1,7 +1,7 @@
 // Measured from the downloaded Suno recording “命运华尔兹 · 月下回旋”.
 // Positions are milliseconds from the start of waltz-suno.mp3.
 // Each group of three starts at the bass accent. The ending slows down.
-const timestamps = [
+const timestamps = new Uint32Array([
   1220, 1595, 1960, 2295, 2645, 2995, 3335, 3680, 4020, 4365, 4705, 5050,
   5395, 5740, 6085, 6430, 6780, 7120, 7465, 7800, 8155, 8505, 8845, 9190,
   9535, 9885, 10235, 10575, 10920, 11270, 11610, 11955, 12305, 12650, 12990, 13340,
@@ -40,7 +40,7 @@ const timestamps = [
   148275, 148645, 149015, 149400, 149785, 150170, 150555, 150940, 151320, 151700, 152080, 152465,
   152845, 153225, 153615, 154000, 154380, 154760, 155140, 155505, 155885, 156275, 156665, 157045,
   157435, 157835, 158230, 158630, 159030, 159415, 159800
-];
+]);
 
 function timing(index, elapsed, interval, preceding){
   return { index, fraction:elapsed/interval, elapsed, remaining:interval-elapsed, preceding };

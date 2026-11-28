@@ -1,7 +1,6 @@
 import { add, axes, moves, same, symbols } from './rules.mjs?v=6';
 import { prepareDuo, duoAction } from './duo-rules.mjs?v=6';
 import { duoPuzzles } from './duo-puzzles.mjs?v=8';
-import { createStage } from './stage.mjs?v=7';
 import { setupMusic } from './music.mjs?v=6';
 import { coord, renderDuoGrid } from './duo-grid.mjs?v=6';
 import { setupDuoEditor } from './duo-editor.mjs?v=8';
@@ -18,7 +17,7 @@ const failure={
   occupied:'另一队正在这个格子里。',partnerSweep:'换位的激光会扫到另一队。'
 };
 let board=duoPuzzles[0], game=prepareDuo(board), history=[];
-let stage, busy=false, ready=false, demo=null, noteTimer, customBoard;
+let stage, busy=false, demo=null, noteTimer, customBoard;
 
 function note(message,ms=0){
   clearTimeout(noteTimer);
@@ -30,7 +29,7 @@ function renderMap(){
   const active=game.teams[game.turn];
   renderDuoGrid($('map'),board,{
     dots:game.dots,
-    locked:!ready||busy||Boolean(demo)||game.order.length===2,
+    locked:busy||Boolean(demo)||game.order.length===2,
     decorate(cell,pos){
       if(active.phase==='move'&&Object.values(moves).some(dir=>same(add(active.pos,dir),pos))){
         cell.classList.add('is-target');
@@ -54,12 +53,12 @@ function render(){
   $('map-size').textContent=board.n+' × '+board.n;
   $('stage-scale').textContent=board.n+' × '+board.n;
   $('stage-coordinate').textContent=allDone?'终点':names[game.turn]+' · '+coord(team.pos)+' · '+team.count+' 步';
-  $('duo-puzzle').disabled=$('edit-open').disabled=!ready||busy||Boolean(demo);
+  $('duo-puzzle').disabled=$('edit-open').disabled=busy||Boolean(demo);
   $('undo').disabled=busy||!history.length;
   $('reset').disabled=busy;
   $('undo').hidden=$('reset').hidden=Boolean(demo);
   $('demo-start').hidden=Boolean(demo);
-  $('demo-start').disabled=!ready||busy;
+  $('demo-start').disabled=busy;
   $('demo-toggle').hidden=!demo||allDone;
   $('demo-toggle').textContent=demo?.paused?'继续演示':'暂停演示';
   $('demo-stop').hidden=!demo;
@@ -96,7 +95,7 @@ function render(){
     btn.className='act';
     btn.type='button';
     btn.dataset.key=key;
-    btn.disabled=busy||!ready;
+    btn.disabled=busy;
     btn.setAttribute('aria-label',label||directionNames[key]);
     const icon=document.createElement('span');
     icon.textContent=symbol;
@@ -111,7 +110,7 @@ function render(){
 }
 
 function chooseCell(pos){
-  if(!ready||busy||demo||game.order.length===2)return;
+  if(busy||demo||game.order.length===2)return;
   const team=game.teams[game.turn];
   const delta=pos.map((value,i)=>value-team.pos[i]);
   const splitting=team.phase==='split';
@@ -121,7 +120,7 @@ function chooseCell(pos){
 }
 
 async function act(key,playback=null){
-  if(!ready||busy||playback!==demo||game.order.length===2)return false;
+  if(busy||playback!==demo||game.order.length===2)return false;
   const active=game.teams[game.turn];
   const action=duoAction(board,game,key);
   if(!action.ok){
@@ -164,7 +163,7 @@ function reset(next=board){
   history=[];
   if(redraw)stage?.setup(board,{...game.teams[0],dots:game.dots});
   stage?.showDuo(game,true);
-  note(ready?'':'舞台加载中…');
+  note('');
   render();
 }
 
@@ -196,7 +195,7 @@ function stopDemo(){
 }
 
 function startDemo(){
-  if(!ready||busy||demo)return;
+  if(busy||demo)return;
   if(!board.route){
     note('先在出题台验解，再自动演示。',2600);
     return;
@@ -223,7 +222,7 @@ $('duo-puzzle').addEventListener('change',event=>{
 });
 setupDuoEditor({
   getBoard:()=>board,
-  canEdit:()=>ready&&!busy&&!demo,
+  canEdit:()=>!busy&&!demo,
   load(next,demonstrate){
     reset(next);
     if(demonstrate)startDemo();
@@ -265,24 +264,22 @@ const cameraMode=mode=>buttons.forEach(button=>button.setAttribute('aria-pressed
 buttons.forEach(button=>button.addEventListener('click',()=>stage?.setCamera(button.dataset.camera)));
 setupMusic($('music'),$('music-toggle'));
 render();
+const modelLoading='舞者正在加载，可以先用盘面操作。';
 try{
+  const {createStage}=await import('./stage.mjs?v=9');
   stage=createStage($('canvas-host'),chooseCell,cameraMode,$('music'));
   stage.setup(board,{...game.teams[0],dots:game.dots});
   stage.showDuo(game,true);
+  stage.setPaused(demo?.paused);
+  note(modelLoading);
   stage.enableDuo().then(()=>{
-    ready=true;
-    note('');
-    render();
+    if($('stage-note').textContent===modelLoading)note('');
   }).catch(error=>{
     console.error(error);
-    ready=true;
     note('舞者加载失败，可在右侧盘面继续。');
-    render();
   });
 }catch(error){
   console.error(error);
   stage=null;
-  ready=true;
   note('3D 舞台无法启动，可在右侧盘面继续。');
-  render();
 }

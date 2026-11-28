@@ -1,6 +1,5 @@
 import { add, arrowAt, axes, difficultyLevels, edges, inside, moves, newPuzzle,
   prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=6';
-import { createStage } from './stage.mjs?v=7';
 import { setupMusic } from './music.mjs?v=6';
 import { puzzleJob } from './puzzle-jobs.mjs?v=6';
 
@@ -27,7 +26,7 @@ const plot=([x,y],n)=>({left:x/n*100+'%',top:y/n*100+'%'});
 const arrowCycle=['U','R','D','L'];
 const cellName=([x,y])=>String.fromCharCode(65+x)+(y+1);
 let board={...newPuzzle(10,1458),name:'开局题'}, state=prepare(board), history=[], draft, stage, editing='arrow', busy=false;
-let ready=false, stageIssue='', stageTimer, draftRequest=null;
+let stageIssue='', stageTimer, draftRequest=null;
 let demo=null, demoPending=false, draftDifficulty='normal';
 
 function note(message,ms=0){
@@ -37,7 +36,7 @@ function note(message,ms=0){
 }
 
 function targetPoints(){
-  if(busy||!ready||demoPending)return [];
+  if(busy||demoPending)return [];
   if(demo){
     const key=demo.route[demo.index];
     if(state.phase==='move'&&moves[key])return [add(state.pos,moves[key])];
@@ -78,7 +77,7 @@ function displayMap(container,model,current=null){
       if(visited(model,current,p))button.classList.add('is-visited');
       if(same(p,current.pos))button.classList.add('is-active');
       if(targets.some(target=>same(target,p)))button.classList.add('is-target');
-      button.disabled=busy||!ready||Boolean(demo)||demoPending||['failed','won'].includes(current.phase);
+      button.disabled=busy||Boolean(demo)||demoPending||['failed','won'].includes(current.phase);
     }
     nodes.push(button);
   }
@@ -126,7 +125,7 @@ function refresh(){
   [...$('beat').children].forEach((el,i)=>el.classList.toggle('on',i<beat));
   $('beat').setAttribute('aria-label','本轮 '+beat+' 拍');
   $('demo-start').hidden=Boolean(demo);
-  $('demo-start').disabled=busy||!ready||demoPending;
+  $('demo-start').disabled=busy||demoPending;
   $('demo-start').textContent=demoPending?'验解中…':'自动演示';
   $('demo-toggle').hidden=!demo||demo.index===demo.route.length;
   $('demo-toggle').textContent=demo?.paused?'继续演示':'暂停演示';
@@ -167,7 +166,7 @@ function refresh(){
     button.type='button';
     button.className='act';
     button.dataset.key=key;
-    button.disabled=busy||!ready||demoPending;
+    button.disabled=busy||demoPending;
     button.setAttribute('aria-label',label||directions[key]);
     const icon=document.createElement('span');
     icon.textContent=glyph;
@@ -182,7 +181,7 @@ function refresh(){
 }
 
 function chooseCell(p){
-  if(busy||!ready||demo||demoPending)return;
+  if(busy||demo||demoPending)return;
   const rel=p.map((v,i)=>v-state.pos[i]);
   if(state.phase==='split'){
     const key=Object.keys(axes).find(key=>same(axes[key],rel)||same(axes[key],rel.map(v=>-v)));
@@ -194,7 +193,7 @@ function chooseCell(p){
 }
 
 async function act(key,playback=null){
-  if(busy||!ready||demoPending||demo!==playback||!['move','split'].includes(state.phase))return false;
+  if(busy||demoPending||demo!==playback||!['move','split'].includes(state.phase))return false;
   const spreading=state.phase==='split';
   const action=spreading?split(board,state,key):step(board,state,key);
   const splitCollision=action.reason==='splitSweep';
@@ -243,7 +242,7 @@ function load(next=board){
   board=next;
   if(rebuild)stage?.setup(board,state);
   else stage?.setState(state);
-  note(ready?stageIssue:'舞者与舞台加载中…');
+  note(stageIssue);
   refresh();
 }
 
@@ -266,7 +265,7 @@ async function advanceDemo(playback){
 }
 
 async function startDemo(){
-  if(busy||!ready||demo||demoPending)return;
+  if(busy||demo||demoPending)return;
   demoPending=true;
   note('正在查找通关路线…');
   refresh();
@@ -516,26 +515,24 @@ document.addEventListener('keydown',event=>{
 
 setupMusic($('music'),$('music-toggle'));
 refresh();
+const modelLoading='舞者正在加载，可以先用盘面操作。';
 try{
+  const {createStage}=await import('./stage.mjs?v=9');
   stage=createStage($('canvas-host'),chooseCell,showCameraMode,$('music'));
   stage.setup(board,state);
-  note('舞者与舞台加载中…');
+  stage.setPaused(demo?.paused);
+  refresh();
+  note(modelLoading);
   stage.dancers.loaded.then(()=>{
-    ready=true;
-    note('');
-    refresh();
+    if($('stage-note').textContent===modelLoading)note('');
   }).catch(error=>{
     console.error('Dancer model loading error',error);
-    ready=true;
     stageIssue='舞者模型加载失败，可使用右侧盘面试玩。';
     note(stageIssue);
-    refresh();
   });
 }catch(error){
   console.error(error);
   stage=null;
-  ready=true;
   stageIssue='当前浏览器无法启动 3D 舞台，可使用右侧盘面试玩。';
   note(stageIssue);
-  refresh();
 }

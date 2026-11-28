@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { arrowAt, edges, same } from './rules.mjs?v=6';
-import { Dancers, idleTurnRate } from './dancers.mjs?v=7';
-import { recordedBeatAt, silentBeatAt, splitBeatCue } from './waltz-beats.mjs?v=7';
+import { Dancers, idleTurnRate } from './dancers.mjs?v=9';
+import { recordedBeatAt, silentBeatAt, splitBeatCue } from './waltz-beats.mjs?v=9';
 
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const lerp = THREE.MathUtils.lerp;
@@ -97,10 +97,11 @@ class LaserStage {
     this.scene.background=new THREE.Color('#14151d');
     this.scene.fog=new THREE.FogExp2('#15141b',.031);
     this.camera=new THREE.PerspectiveCamera(39,1,.08,115);
-    this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.6));
-    this.renderer.shadowMap.enabled=true;
-    this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'low-power'});
+    this.shadowMaterial=new THREE.MeshBasicMaterial({color:'#09080b',map:radialTexture(),transparent:true,
+      opacity:.66,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    this.shadowGeometry=new THREE.PlaneGeometry(1.12,.69).rotateX(-pi/2);
+    this.shadows=[];
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.27;
     const canvas=this.renderer.domElement;
@@ -110,14 +111,6 @@ class LaserStage {
     this.scene.add(new THREE.HemisphereLight('#fff0e8','#616f99',2.18));
     const key=new THREE.DirectionalLight('#ffe0ba',3.25);
     key.position.set(-5,9,3.8);
-    key.castShadow=true;
-    key.shadow.mapSize.set(1024,1024);
-    key.shadow.camera.left=-9;
-    key.shadow.camera.right=9;
-    key.shadow.camera.top=9;
-    key.shadow.camera.bottom=-9;
-    key.shadow.normalBias=.024;
-    key.shadow.bias=-.0002;
     this.scene.add(key);
     const rim=new THREE.DirectionalLight('#9ebcff',2.48);
     rim.position.set(3,5,-4);
@@ -149,6 +142,7 @@ class LaserStage {
   onResize() {
     const w=this.host.clientWidth,h=this.host.clientHeight;
     if (!w||!h) return;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.15,Math.sqrt(780000/(w*h))));
     this.renderer.setSize(w,h,false);
     this.camera.aspect=w/h;
     this.camera.updateProjectionMatrix();
@@ -356,6 +350,7 @@ class LaserStage {
       const geometries=new Set(), materials=new Set();
       object.traverse(o=>{
         if(!o.isMesh)return;
+        if(o.isInstancedMesh)o.dispose();
         geometries.add(o.geometry);
         materials.add(o.material);
       });
@@ -373,32 +368,35 @@ class LaserStage {
     const tileMat=[material('#343540',.59,.19),material('#3c3b46',.61,.18)];
     const start=material(board.otherStart?'#62503c':'#334f4c',.5,.22),end=material('#604c36',.49,.24);
     const secondStart=board.otherStart?material('#315563',.5,.22):null;
-    this.normal=tileMat;
-    this.tileMeshes=[];
     const glyphs=Object.fromEntries([...Object.keys({U:0,D:0,R:0,L:0}),'起','甲','乙','终'].map(g=>[
       g,new THREE.MeshBasicMaterial({map:glyphTexture(g,({起:'#bdf1d6',甲:'#ffda9a',乙:'#a0e9f3',终:'#ffdbac'})[g]??'#d4ac7d'),transparent:true,
         polygonOffset:true,polygonOffsetFactor:-3,depthWrite:false,toneMapped:false})
     ]));
     const tileG=new THREE.BoxGeometry(.971,.045,.971);
-    const arrowG=new THREE.PlaneGeometry(.67,.67);
+    const arrowG=new THREE.PlaneGeometry(.67,.67).rotateX(-pi/2);
+    const bases=new Map(), decals=new Map();
     for(let y=0;y<board.n;y++)for(let x=0;x<board.n;x++){
       const cell=[x,y];
       const origin=same(cell,board.start), destination=same(cell,board.end);
       const second=board.otherStart&&same(cell,board.otherStart);
       const mat=origin?start:second?secondStart:destination?end:tileMat[(x+y)%2];
-      const mesh=new THREE.Mesh(tileG,mat);
-      mesh.position.copy(this.cell(cell)).setY(-.025);
-      mesh.receiveShadow=true;
       const glyph=origin?(board.otherStart?'甲':'起'):second?'乙':destination?'终':arrowAt(board,cell);
-      if(glyph){
-        const arrow=new THREE.Mesh(arrowG,glyphs[glyph]);
-        arrow.position.y=.030;
-        arrow.rotateX(-pi/2);
-        mesh.add(arrow);
-      }
-      this.tiles.add(mesh);
-      this.tileMeshes.push(mesh);
+      if(!bases.has(mat))bases.set(mat,[]);
+      bases.get(mat).push(cell);
+      if(!glyph)continue;
+      if(!decals.has(glyphs[glyph]))decals.set(glyphs[glyph],[]);
+      decals.get(glyphs[glyph]).push(cell);
     }
+    const matrix=new THREE.Matrix4();
+    const addInstances=(geometry,groups,y)=>{
+      for(const [finish,cells] of groups){
+        const batch=new THREE.InstancedMesh(geometry,finish,cells.length);
+        cells.forEach((cell,i)=>batch.setMatrixAt(i,matrix.makeTranslation(...this.cell(cell).setY(y).toArray())));
+        this.tiles.add(batch);
+      }
+    };
+    addInstances(tileG,bases,-.025);
+    addInstances(arrowG,decals,.005);
 
     this.tiles.add(this.currentMarker=new THREE.Mesh(
       new THREE.RingGeometry(.384,.405,60),luminous('#a0e2c4')));
@@ -413,13 +411,13 @@ class LaserStage {
     this.tiles.add(this.targets);
     this.lasers=new THREE.Group();
     this.scene.add(this.lasers);
-    this.makeLasers(board.n);
+    this.makeLasers();
     this.setState(state,true);
     this.instant=true;
     this.fit();
   }
 
-  makeLasers(n) {
+  makeLasers() {
     const glow=radialTexture();
     const floorGlow=new THREE.MeshBasicMaterial({color:'#ff272a',map:glow,transparent:true,
       blending:THREE.AdditiveBlending,opacity:.47,depthWrite:false,toneMapped:false});
@@ -430,7 +428,10 @@ class LaserStage {
     const stem=new THREE.CylinderGeometry(.019,.049,beamY-.025,10);
     const sphere=new THREE.SphereGeometry(.038,12,8);
     const plane=new THREE.PlaneGeometry(.58,.58);
-    this.emitters=Array.from({length:(n+1)**2},()=>{
+    this.lastLaserView=null;
+    this.emitters=[];
+    this.beams=[];
+    this.makeEmitter=()=>{
       const g=new THREE.Group();
       const emitter=new THREE.Mesh(stem,housing);
       emitter.position.y=beamY/2-.006;
@@ -447,12 +448,11 @@ class LaserStage {
       g.visible=false;
       this.lasers.add(g);
       return {g,halo};
-    });
+    };
 
     const coreG=new THREE.CylinderGeometry(.011,.011,1,8);
     const bandG=new THREE.PlaneGeometry(1,1);
-    const edgeBudget=2*n*(n+1);
-    this.beams=Array.from({length:edgeBudget*2},()=>{
+    this.makeBeam=()=>{
       const g=new THREE.Group();
       const coreMat=new THREE.MeshBasicMaterial({color:'#ff9484',transparent:true,toneMapped:false,depthWrite:false});
       const core=new THREE.Mesh(coreG,coreMat);
@@ -472,7 +472,7 @@ class LaserStage {
       g.visible=false;
       this.lasers.add(g);
       return { g,core,soft,spread,spill };
-    });
+    };
   }
 
   placeBeam(b,a,c,opacity){
@@ -693,6 +693,12 @@ class LaserStage {
   }
 
   renderLasers(){
+    const dots=this.state.dots, transition=this.transition, progress=transition?.progress;
+    if(this.lastLaserView?.dots===dots&&this.lastLaserView.transition===transition&&this.lastLaserView.progress===progress){
+      for(const {g,halo} of this.emitters)if(g.visible)halo.quaternion.copy(this.camera.quaternion);
+      return;
+    }
+    this.lastLaserView={dots,transition,progress};
     let active=this.state.dots.map(p=>({p:this.vertex(p),alpha:1}));
     let beams=this.stateEdges.map(edge=>({a:active[edge.i].p,b:active[edge.j].p,alpha:1}));
     if(this.transition){
@@ -718,6 +724,8 @@ class LaserStage {
         else beams.push({a:active[i].p,b:active[j].p,alpha:Math.max(0,(t-.43)/.57)});
       }
     }
+    while(this.emitters.length<active.length)this.emitters.push(this.makeEmitter());
+    while(this.beams.length<beams.length)this.beams.push(this.makeBeam());
     this.emitters.forEach(({g,halo},i)=>{
       const q=active[i];
       g.visible=Boolean(q&&q.alpha>.03);
@@ -733,20 +741,37 @@ class LaserStage {
     });
   }
 
+  renderShadows(actors){
+    let index=0;
+    for(const {anchor} of actors){
+      if(!anchor.visible)continue;
+      if(!this.shadows[index]){
+        this.shadows[index]=new THREE.Mesh(this.shadowGeometry,this.shadowMaterial);
+        this.scene.add(this.shadows[index]);
+      }
+      const shadow=this.shadows[index++];
+      shadow.visible=true;
+      shadow.position.copy(anchor.position).setY(.012);
+      shadow.rotation.y=anchor.rotation.y;
+    }
+    for(;index<this.shadows.length;index++)this.shadows[index].visible=false;
+  }
+
   frame(now){
-    if(!this.board||!this.state)return;
+    if(!this.board||!this.state||now-(this.lastDraw??-Infinity)<1000/30-2)return;
+    this.lastDraw=now;
     const animationTime=this.pausedAt??now;
     const t=animationTime*.001;
-    const dt=clamp(t-(this.lastFrameTime??t),0,.05);
+    const dt=clamp(t-(this.lastFrameTime??t),0,.10);
     this.lastFrameTime=t;
     const dancing=!this.animation&&!this.transition&&this.state.phase!=='failed';
+    const musicPlaying=this.music&&!this.music.paused;
+    const musicBeat=musicPlaying&&(dancing||this.duoGame)?recordedBeatAt(this.music.currentTime):null;
     if(dancing){
       this.idleElapsed+=dt;
       this.idleMix=Math.min(1,this.idleMix+dt*3.2);
       if(this.pausedAt===undefined){
-        this.idleBeat=this.music&&!this.music.paused
-          ? recordedBeatAt(this.music.currentTime)
-          : silentBeatAt(this.idleElapsed);
+        this.idleBeat=musicPlaying?musicBeat:silentBeatAt(this.idleElapsed);
         if(this.idleBeat)this.pairAngle=(this.pairAngle+dt*idleTurnRate)%tau;
       }
     } else {
@@ -780,7 +805,7 @@ class LaserStage {
       for(const actor of crew.actors)actor.anchor.visible=visible;
       for(const actor of active.actors)actor.anchor.visible=true;
       if(visible){
-        const beat=this.music&&!this.music.paused?recordedBeatAt(this.music.currentTime):silentBeatAt(t);
+        const beat=musicPlaying?musicBeat:silentBeatAt(t);
         if(beat&&this.pausedAt===undefined)this.duoAngles[other]=(this.duoAngles[other]+dt*idleTurnRate)%tau;
         crew.place(this.cell(waiting.pos),{pairAngle:this.duoAngles[other],idle:{beat,mix:1},time:t});
       }
@@ -788,6 +813,7 @@ class LaserStage {
     active.place(this.center,{pairAngle:this.pairAngle,axis:this.splitAxis,turn:this.turn,stretch:this.stretch,walking:this.walking,
       idle:{beat:this.idleBeat,mix:this.idleMix},time:t,
       celebration:this.state.phase==='won'?.8+.2*Math.sin(t*3):0});
+    this.renderShadows(this.duoGame?this.duoCrews.flatMap(crew=>crew.actors):this.dancers.actors);
     this.renderer.toneMappingExposure=1.27+this.flare*.52;
     this.renderer.render(this.scene,this.camera);
   }

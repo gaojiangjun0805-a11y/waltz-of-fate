@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#121416">
 <title>命运华尔兹</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=6">
+<link rel="stylesheet" href="./style.css?v=9">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -126,7 +126,24 @@
   <div class="rules-copy"><p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p></div>
 </dialog>
 
-<audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
-<script type="module" src="./bootstrap.mjs?v=8"></script>
+<audio id="music" preload="none" loop>
+  <source src="./assets/waltz-suno-lite.m4a" type="audio/mp4">
+  <source src="./assets/waltz-suno.mp3" type="audio/mpeg">
+</audio>
+<script>
+  if(location.protocol==='file:'){
+    const local=new URL('http://127.0.0.1:8746/'+location.search);
+    const note=document.getElementById('stage-note');
+    note.classList.add('file-note');
+    note.innerHTML='请通过 <a>本机服务器</a> 或 <a href="https://gaojiangjun0805-a11y.github.io/waltz-of-fate/">公网入口</a> 打开游戏。本机服务器可用「启动.command」开启。';
+    note.querySelector('a').href=local.href;
+    fetch(local,{mode:'no-cors',cache:'no-store'}).then(()=>location.replace(local.href)).catch(()=>{});
+  }else{
+    import('./bootstrap.mjs?v=9').catch(error=>{
+      console.error(error);
+      document.getElementById('stage-note').textContent='游戏加载失败，请刷新页面重试。';
+    });
+  }
+</script>
 </body>
 </html>
