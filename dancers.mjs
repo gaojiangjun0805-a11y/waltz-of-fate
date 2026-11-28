@@ -7,6 +7,7 @@ const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const worldPosition = object => object.getWorldPosition(vec());
 const worldQuaternion = object => object.getWorldQuaternion(new THREE.Quaternion());
 const up = vec(0,1,0);
+const right = vec(1,0,0);
 const lerp = THREE.MathUtils.lerp;
 const ease = t => t*t*(3-2*t);
 const clamp = THREE.MathUtils.clamp;
@@ -64,6 +65,7 @@ class Dancer {
     });
     const get = name => bones.get(name);
     this.rest = [...bones.values()].map(b => [b,b.quaternion.clone()]);
+    this.waist = get('spine01');
     this.spine = get('spine02');
     this.head = get('head');
     const chain = (upper,lower,end) => {
@@ -76,22 +78,32 @@ class Dancer {
     this.arms=['L','R'].map(side => chain('upperarm_'+side,'lowerarm_'+side,'hand_'+side));
   }
 
-  pose(root,yaw,feet,arms,lean=0) {
+  pose(root,yaw,feet,arms,lean=0,step=null,grip=null) {
     this.anchor.position.copy(root);
     this.anchor.rotation.y=yaw;
     this.rest.forEach(([bone,q]) => bone.quaternion.copy(q));
+    if(step)this.waist.rotateZ(lean*.32);
     this.spine.rotateZ(lean/2);
-    this.head.rotateZ(-lean/4);
+    this.head.rotateZ(-lean*(step ? .53 : .25));
     this.anchor.updateMatrixWorld(true);
     const forward=vec(Math.sin(yaw),0,Math.cos(yaw));
     const torsoQ=worldQuaternion(this.anchor);
     this.legs.forEach((chain,i) => {
       solve(chain,feet[i],forward);
-      const q=torsoQ.clone().multiply(chain.endQ);
+      const q=step?.index===i
+        ? new THREE.Quaternion().setFromAxisAngle(up,step.yaw)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(right,step.pitch)).multiply(chain.endQ)
+        : torsoQ.clone().multiply(chain.endQ);
       chain.end.quaternion.copy(worldQuaternion(chain.end.parent).invert().multiply(q));
       chain.end.updateMatrixWorld(true);
     });
-    this.arms.forEach((chain,i) => solve(chain,arms[i],vec(i===0?.55:-.55,-.8,.36).applyAxisAngle(up,yaw)));
+    this.arms.forEach((chain,i) => {
+      solve(chain,arms[i],vec(i===0?.55:-.55,-.8,.36).applyAxisAngle(up,yaw));
+      if(grip?.index===i){
+        const palm=chain.end.children.find(bone=>bone.name.startsWith('middle00'));
+        aim(chain.end,palm,grip.center);
+      }
+    });
   }
 }
 
@@ -146,21 +158,25 @@ export class Dancers {
     const across=vec(Math.cos(angle),0,Math.sin(angle));
     const cross=vec(-across.z,0,across.x);
     const {ankle:reach,support}=splitReach(...axis);
+    const diagonal=axis.every(Boolean);
     const amount=ease(stretch);
-    const separation=lerp(.245,reach-.43,amount);
+    // Lower the diagonal lunge and lean in from the waist to keep the joined hands within reach.
+    const separation=lerp(.245,diagonal?.77:.56,amount);
     const gait=walking?Math.sin(walking.t*Math.PI*2):0;
     const travel=walking?vec(walking.d[0],0,walking.d[1]):vec();
     const stride=walking?[.19,.18,.12][walking.beat]:0;
     const lift=walking?Math.sin(walking.t*Math.PI)*[.032,.068,.035][walking.beat]:0;
     const gather=walking?.beat===2?Math.sin(walking.t*Math.PI):0;
+    const gripCenter=center.clone().addScaledVector(cross,lerp(-.32,.036,amount));
+    gripCenter.y=1.23+celebration*.16-amount*(diagonal?.26:.15);
     for (const [i,dancer] of this.actors.entries()) {
       const sign=i===0?-1:1;
       const outward=across.clone().multiplyScalar(sign);
       const front=cross.clone();
-      const face=front.clone().multiplyScalar(lerp(i===0?.51:.32,.72,amount)).addScaledVector(outward,-lerp(.93,.28,amount)).normalize();
+      const face=front.clone().multiplyScalar(lerp(i===0?.51:.32,1,amount)).addScaledVector(outward,-lerp(.93,.12,amount)).normalize();
       const yaw=Math.atan2(face.x,face.z);
       const root=center.clone().addScaledVector(outward,separation).addScaledVector(cross,sign*.022);
-      root.y=.04+lift-amount*.185-.078*standingMix+.024*measure**2*idleMix
+      root.y=.04+lift-amount*(diagonal?.30:.18)-.078*standingMix+.024*measure**2*idleMix
         +Math.sin(time*2.2+i*.55)*.006+celebration*.015;
       const extended=i===0?1:0;
       const feet=dancer.legs.map((leg,j) => {
@@ -174,24 +190,30 @@ export class Dancers {
         }
         foot.addScaledVector(travel,swing*stride);
         if (amount>0) {
-          const target=center.clone().addScaledVector(outward,j===extended?reach:support);
-          target.addScaledVector(face,-.045);
-          target.y=leg.rest.y+.025;
+          const target=center.clone().addScaledVector(outward,j===extended?reach+.058:support);
+          target.y=leg.rest.y+(j===extended?.034:.004);
           foot.lerp(target,amount);
-          if(j===extended) foot.y+=Math.sin(amount*Math.PI)*.13;
+          if(j===extended) foot.y+=Math.sin(amount*Math.PI)*.105;
         }
         return foot;
       });
       const height=i===0?1.14:1.105;
-      const joined=center.clone().addScaledVector(cross,lerp(-.32,.16,amount));
-      joined.y=1.23+celebration*.16-amount*.17;
+      const joined=gripCenter.clone().addScaledVector(outward,.055*ease(turn));
       const upper=center.clone().addScaledVector(outward,-.12).addScaledVector(cross,.19);
       upper.y=height+.06+celebration*.09;
-      const open=root.clone().addScaledVector(front,.33).addScaledVector(outward,.36);
-      open.y=height+.18+celebration*.25;
+      const open=root.clone().addScaledVector(front,.10).addScaledVector(outward,.48);
+      open.y=height+.19+Math.sin(Math.PI*amount)*.28;
       upper.lerp(open,amount);
       const arms=i===0?[joined,upper]:[upper,joined];
-      dancer.pose(root,yaw,feet,arms,sign*(amount*.15+.057*gait+.034*measure*idleMix));
+      let step=null;
+      if(amount>0){
+        const toe=outward.clone().addScaledVector(front,.27);
+        const offset=Math.atan2(toe.x,toe.z)-yaw;
+        step={index:extended,yaw:yaw+Math.atan2(Math.sin(offset),Math.cos(offset))*amount,pitch:.25*amount};
+      }
+      const grip=turn>0?{ index:i, center:gripCenter }:null;
+      const lean=amount*(diagonal?.72:.27)+.057*gait+.034*measure*idleMix;
+      dancer.pose(root,yaw,feet,arms,sign*lean,step,grip);
     }
   }
 }

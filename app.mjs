@@ -1,6 +1,6 @@
 import { add, arrowAt, axes, difficultyLevels, edges, inside, moves,
   prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=6';
-import { createStage } from './stage.mjs?v=6';
+import { createStage } from './stage.mjs?v=7';
 import { setupMusic } from './music.mjs?v=6';
 import { puzzleJob } from './puzzle-jobs.mjs?v=6';
 

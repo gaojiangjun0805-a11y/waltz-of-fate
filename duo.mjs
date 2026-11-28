@@ -1,7 +1,7 @@
 import { add, axes, moves, same, symbols } from './rules.mjs?v=6';
 import { prepareDuo, duoAction } from './duo-rules.mjs?v=6';
 import { duoPuzzles } from './duo-puzzles.mjs?v=6';
-import { createStage } from './stage.mjs?v=6';
+import { createStage } from './stage.mjs?v=7';
 import { setupMusic } from './music.mjs?v=6';
 import { coord, renderDuoGrid } from './duo-grid.mjs?v=6';
 import { setupDuoEditor } from './duo-editor.mjs?v=6';

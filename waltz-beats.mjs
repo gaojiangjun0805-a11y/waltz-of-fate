@@ -60,6 +60,14 @@ export function recordedBeatAt(seconds){
   return timing(low,(ms-timestamps[low])/1000,interval,preceding);
 }
 
+export function splitBeatCue(seconds, count, lead=0){
+  const earliest=seconds+lead;
+  if(earliest>=timestamps.at(-1)/1000)return null;
+  const index=recordedBeatAt(earliest)?.index??-1;
+  const cue=timestamps[index+count];
+  return cue===undefined?null:cue/1000;
+}
+
 export function silentBeatAt(seconds){
   const interval=2/3;
   const index=Math.floor(seconds/interval);

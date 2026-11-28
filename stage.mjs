@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { arrowAt, edges, same } from './rules.mjs?v=6';
-import { Dancers, idleTurnRate } from './dancers.mjs?v=6';
-import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=6';
+import { Dancers, idleTurnRate } from './dancers.mjs?v=7';
+import { recordedBeatAt, silentBeatAt, splitBeatCue } from './waltz-beats.mjs?v=7';
 
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const lerp = THREE.MathUtils.lerp;
@@ -575,7 +575,16 @@ class LaserStage {
       return;
     }
     if(this.pausedAt===undefined)return;
-    if(this.animation)this.animation.start+=performance.now()-this.pausedAt;
+    if(this.animation){
+      const animation=this.animation;
+      const now=performance.now();
+      animation.start+=now-this.pausedAt;
+      if(animation.beat){
+        const remaining=Math.max(1,Math.ceil(animation.beat.count*(1-animation.progress)));
+        animation.start=now-animation.ms*animation.progress;
+        animation.beat=this.beatWindow(remaining,.10,animation.progress);
+      }
+    }
     this.pausedAt=undefined;
   }
 
@@ -585,10 +594,36 @@ class LaserStage {
     this.setPaused(false);
   }
 
-  tween(ms,fn) {
+  tween(ms,fn,beat=null) {
     return new Promise((resolve,reject)=>{
-      this.animation={ start:this.pausedAt??performance.now(),ms,fn,resolve,reject };
+      this.animation={ start:this.pausedAt??performance.now(),ms,fn,resolve,reject,beat,progress:0 };
     });
+  }
+
+  beatWindow(count,lead=0,base=0){
+    if(!this.music||this.music.paused||this.music.seeking||this.music.readyState<3)return null;
+    const from=this.music.currentTime;
+    const cue=splitBeatCue(from,count,lead);
+    return cue===null?null:{from,cue,count,base};
+  }
+
+  danceTween(count,ms,fn,lead=0){
+    return this.tween(ms,fn,this.beatWindow(count,lead));
+  }
+
+  animationPhase(animation,now){
+    if(this.pausedAt!==undefined)return animation.progress;
+    const {beat,ms}=animation;
+    if(beat){
+      const time=this.music.currentTime;
+      if(!this.music.paused&&!this.music.seeking&&this.music.readyState>=3&&time>=beat.from){
+        const progress=clamp((time-beat.from)/(beat.cue-beat.from),0,1);
+        return beat.base+(1-beat.base)*progress;
+      }
+      animation.beat=null;
+      animation.start=now-ms*animation.progress;
+    }
+    return clamp((now-animation.start)/ms,0,1);
   }
 
   async playMove(to,dir,action){
@@ -605,23 +640,31 @@ class LaserStage {
       await this.playShift(action.shifts[0],action.reason==='sweep'?.53:1,440);
   }
 
-  async playShift(shift,to=1,ms=520) {
+  startShift(shift) {
     this.transition={shift,fromEdges:edges(this.state.dots),toEdges:edges(shift.dots), progress:0};
+  }
+
+  async playShift(shift,to=1,ms=520) {
+    this.startShift(shift);
     await this.tween(ms,t=>{this.transition.progress=t*to;});
   }
 
   async playSplit(axis,action){
     this.splitAxis=axis;
     this.updateTargets(action.feet,true);
-    await this.tween(220,t=>{this.turn=t;});
-    await this.tween(620,t=>{this.stretch=t;});
-    if(action.shifts.length){
-      const stop=action.hit?.time??1;
-      await this.playShift(action.shifts[0],stop,Math.max(140,600*stop));
-    } else await this.tween(260,()=>{});
-    if(action.hit)return;
-    await this.tween(590,t=>{this.stretch=1-t;});
-    await this.tween(220,t=>{this.turn=1-t;});
+    await this.danceTween(1,240,t=>{this.turn=t;},.14);
+    await this.danceTween(2,650,t=>{this.stretch=t;});
+    const shift=action.shifts[0];
+    if(action.hit){
+      await this.playShift(shift,action.hit.time,Math.max(140,600*action.hit.time));
+      return;
+    }
+    if(shift)this.startShift(shift);
+    await this.danceTween(1,345,t=>{if(shift)this.transition.progress=t;});
+    await this.danceTween(2,650,t=>{
+      this.stretch=1-t;
+      this.turn=1-clamp((t-.60)/.40,0,1);
+    });
   }
 
   async playBlocked(direction,spreading) {
@@ -710,8 +753,8 @@ class LaserStage {
       this.idleMix=Math.max(0,this.idleMix-dt*7);
     }
     if(this.animation){
-      const {start,ms,fn,resolve}=this.animation;
-      const phase=clamp((animationTime-start)/ms,0,1);
+      const {fn,resolve}=this.animation;
+      const phase=this.animation.progress=this.animationPhase(this.animation,animationTime);
       fn(phase);
       if(phase===1){this.animation=null;resolve();}
     }
