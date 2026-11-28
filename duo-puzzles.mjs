@@ -1,4 +1,4 @@
-import { sample } from './rules.mjs?v=5.1';
+import { sample } from './rules.mjs?v=5.2';
 
 export const duoPuzzles=[
   {
@@ -10,6 +10,6 @@ export const duoPuzzles=[
     arrows:['LLRLDU','RURLDR','LUUDUR','DULLUL','RRDUUL','DDDDUR'].map(row=>[...row]),
     dots:[[2,1],[2,2],[1,2],[3,5],[2,6],[0,1],[4,6],[1,4],[2,3],[5,4],[1,6],[0,2],
       [0,5],[5,2],[0,4],[6,2],[4,3],[4,1],[6,3],[0,6],[1,3],[6,6],[1,5],[5,3]],
-    route:['U','L','D','U','R','horizontal','L','horizontal','D','D','D','D','R','D']
+    route:['U','L','D','L','R','diagonal','D','vertical','R','L','D','D','D','R']
   }
 ];

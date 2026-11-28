@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneRig } from './vendor/SkeletonUtils.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { splitReach } from './rules.mjs?v=5.1';
+import { splitReach } from './rules.mjs?v=5.2';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const worldPosition = object => object.getWorldPosition(vec());

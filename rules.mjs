@@ -38,13 +38,16 @@ function obstacle(dots, from, to) {
   return lookup.has(vertexKey(a)) && lookup.has(vertexKey(b)) ? 'edge' : '';
 }
 
-function shift(board,dots,delta){
+function shift(board,dots,delta,landing=null){
+  const perpendicular=delta[0]?1:0;
   const tracks=dots.map(from=>{
-    const target=add(from,delta);
+    const line=from[perpendicular];
+    const inLane=!landing||line===landing[perpendicular]||line===landing[perpendicular]+1;
+    const target=inLane?add(from,delta):from;
     const to=target.map(v=>wrap(v,board.n+1));
     return { from,to,wrapped:!same(to,target),moved:!same(from,to) };
   });
-  return { dots:tracks.map(track=>track.to),tracks };
+  return { dots:tracks.map(track=>track.to),tracks,global:!landing };
 }
 
 export function step(board,state,dir) {
@@ -54,7 +57,7 @@ export function step(board,state,dir) {
   const blocked = obstacle(state.dots,state.pos,to);
   if (blocked) return { ok:false, reason:blocked, to };
   const arrow = arrowAt(board,to);
-  const shifts = arrow ? [shift(board,state.dots,moves[arrow])] : [];
+  const shifts = arrow ? [shift(board,state.dots,moves[arrow],to)] : [];
   if (arrow && sweepsCell(state.dots,shifts[0],to)) return { ok:false, reason:'sweep', to, shifts };
   const count = state.count+1;
   return {

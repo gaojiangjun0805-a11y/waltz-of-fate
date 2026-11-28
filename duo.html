@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#121416">
 <title>命运华尔兹 · 双人版</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=5.1">
+<link rel="stylesheet" href="./style.css?v=5.2">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
     <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
     <div>
       <h1>命运华尔兹</h1>
-      <div class="mode-row"><span class="subtitle">WALTZ OF FATE</span><strong class="mode-current">双人版</strong><a href="./index.html?v=5.1" class="mode-link">单人版 ↗</a></div>
+      <div class="mode-row"><span class="subtitle">WALTZ OF FATE</span><strong class="mode-current">双人版</strong><a href="./index.html?v=5.2" class="mode-link">单人版 ↗</a></div>
     </div>
   </div>
   <nav aria-label="项目设置">
@@ -74,7 +74,7 @@
   <div class="dialog-heading"><h2 id="help-title">双人规则</h2><button class="icon-button" id="help-close" type="button" aria-label="关闭规则">×</button></div>
   <div class="rules-copy">
     <p><strong>轮流行动</strong>　甲队从金色起点出发，乙队从蓝色起点出发。两队共用一个盘面和终点，各自累计合步。满三步的队伍先完成分腿，再交给另一队。</p>
-    <p><strong>红点联动</strong>　每次踩上箭头，所有红点一起按箭头移位。分腿同时触发两格箭头。走过的格子可以再走。</p>
+    <p><strong>红点联动</strong>　合步踩上箭头，只移动与箭头平行、紧贴格子两侧的两行或两列红点。分腿同时触发两格箭头，带动全盘红点。走过的格子可以再走。</p>
     <p><strong>两队安全</strong>　不能踩进另一队当前所站格，也不能让换位中的激光扫中另一队。碰到激光或动作受阻时，可重选方向。</p>
     <p><strong>到达顺序</strong>　第一队到达后腾出终点，另一队继续走完。电脑甲队用 W A S D，乙队用方向键。分腿可共用数字键 1–4，也可点动作按钮。</p>
     <p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p>
@@ -82,6 +82,6 @@
 </dialog>
 
 <audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
-<script type="module" src="./duo.mjs?v=5.1"></script>
+<script type="module" src="./duo.mjs?v=5.2"></script>
 </body>
 </html>

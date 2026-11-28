@@ -1,8 +1,8 @@
-import { add, arrowAt, axes, edges, inside, moves, same, symbols } from './rules.mjs?v=5.1';
-import { prepareDuo, duoAction } from './duo-rules.mjs?v=5.1';
-import { duoPuzzles } from './duo-puzzles.mjs?v=5.1';
-import { createStage } from './stage.mjs?v=5.1';
-import { setupMusic } from './music.mjs?v=5.1';
+import { add, arrowAt, axes, edges, inside, moves, same, symbols } from './rules.mjs?v=5.2';
+import { prepareDuo, duoAction } from './duo-rules.mjs?v=5.2';
+import { duoPuzzles } from './duo-puzzles.mjs?v=5.2';
+import { createStage } from './stage.mjs?v=5.2';
+import { setupMusic } from './music.mjs?v=5.2';
 
 const $=id=>document.getElementById(id);
 const names=['甲队','乙队'];

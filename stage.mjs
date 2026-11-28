@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { arrowAt, edges, same } from './rules.mjs?v=5.1';
-import { Dancers, idleTurnRate } from './dancers.mjs?v=5.1';
-import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=5.1';
+import { arrowAt, edges, same } from './rules.mjs?v=5.2';
+import { Dancers, idleTurnRate } from './dancers.mjs?v=5.2';
+import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=5.2';
 
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const lerp = THREE.MathUtils.lerp;
@@ -666,12 +666,13 @@ class LaserStage {
         const pair=after.get(edgeKey(edge));
         const fixed=pair&&!shift.tracks[i].wrapped&&!shift.tracks[j].wrapped;
         if(fixed)after.delete(edgeKey(edge));
-        return fixed
-          ? {a:active[i].p,b:active[j].p,alpha:1}
-          : {a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,1-t*3)};
+        if(!fixed&&shift.global)return {a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,1-t*3)};
+        return {a:active[i].p,b:active[j].p,alpha:fixed?1:Math.max(0,1-t*2.2)};
       });
       for(const edge of after.values()){
-        beams.push({a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,(t-.80)/.20)});
+        const {i,j}=edge;
+        if(shift.global)beams.push({a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,(t-.80)/.20)});
+        else beams.push({a:active[i].p,b:active[j].p,alpha:Math.max(0,(t-.43)/.57)});
       }
     }
     this.emitters.forEach(({g,halo},i)=>{
