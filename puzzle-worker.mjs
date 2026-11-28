@@ -1,4 +1,4 @@
-import { analyzeSolution, newPuzzle } from './rules.mjs?v=5';
+import { analyzeSolution, newPuzzle } from './rules.mjs?v=5.1';
 
 self.onmessage=({data:{type,payload}})=>{
   try{

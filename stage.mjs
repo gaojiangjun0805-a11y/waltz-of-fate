@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { arrowAt, edges, same } from './rules.mjs?v=5';
-import { Dancers, idleTurnRate } from './dancers.mjs?v=5';
-import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=5';
+import { arrowAt, edges, same } from './rules.mjs?v=5.1';
+import { Dancers, idleTurnRate } from './dancers.mjs?v=5.1';
+import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=5.1';
 
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const lerp = THREE.MathUtils.lerp;

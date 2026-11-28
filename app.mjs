@@ -1,7 +1,7 @@
 import { add, arrowAt, axes, difficultyLevels, edges, inside, moves,
-  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=5';
-import { createStage } from './stage.mjs?v=5';
-import { setupMusic } from './music.mjs?v=5';
+  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=5.1';
+import { createStage } from './stage.mjs?v=5.1';
+import { setupMusic } from './music.mjs?v=5.1';
 
 const $ = id => document.getElementById(id);
 const phaseNames={ move:'成对走格', split:'同步分腿', failed:'挑战失败', won:'挑战完成' };
@@ -266,7 +266,7 @@ async function advanceDemo(playback){
 
 function puzzleJob(type,payload,signal){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./puzzle-worker.mjs?v=5',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./puzzle-worker.mjs?v=5.1',import.meta.url),{type:'module'});
     function finish(callback,value){
       worker.terminate();
       signal?.removeEventListener('abort',cancel);

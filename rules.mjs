@@ -271,7 +271,8 @@ export function newPuzzle(n,seed=Math.floor(Math.random()*4294967296),difficulty
   let q=seed>>>0;
   const random=()=>((q=(Math.imul(q,1664525)+1013904223)>>>0)/4294967296);
   const options=Object.keys(moves);
-  const arrows=Array.from({length:n},()=>Array.from({length:n},()=>options[Math.floor(random()*4)]));
+  const randomArrows=()=>Array.from({length:n},()=>Array.from({length:n},()=>options[Math.floor(random()*4)]));
+  const arrows=randomArrows();
   const [x,y]=start;
   // Closing the two direct exits gives the hard layout an initial detour.
   const entrance=hard&&target>=3?[[x+1,y],[x+1,y+1],[x,y+1]]:[];
@@ -294,7 +295,11 @@ export function newPuzzle(n,seed=Math.floor(Math.random()*4294967296),difficulty
   if(target<=entrance.length)return board;
   // Place points around a route drawn on the sparse layout when possible.
   // A dense count is always honored even if additional points close that route.
-  const guide=findSolution(board,3000);
+  let guide=findSolution(board,3000);
+  for(let attempt=0;hard&&!guide&&attempt<12;attempt++){
+    board.arrows=randomArrows();
+    guide=findSolution(board,3000);
+  }
   const deferred=[];
   for(const vertex of vertices){
     if(board.dots.length===target)break;

@@ -1,4 +1,4 @@
-import { prepare, same, split, step, sweepsCell } from './rules.mjs?v=5';
+import { prepare, same, split, step, sweepsCell } from './rules.mjs?v=5.1';
 
 export function prepareDuo(board){
   return {
