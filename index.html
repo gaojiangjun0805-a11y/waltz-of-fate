@@ -21,14 +21,14 @@
   <nav aria-label="项目设置">
     <button class="button quiet music-button" id="music-toggle" type="button" aria-pressed="false" aria-label="播放音乐" title="播放音乐"><span class="music-note" aria-hidden="true">♫</span><span class="music-label" aria-hidden="true">音乐</span></button>
     <button class="button quiet" id="help-open" type="button">规则</button>
-    <button class="button accent" id="edit-open" type="button"><span aria-hidden="true">⊞</span> 出题台</button>
+    <button class="button accent" id="edit-open" type="button" disabled><span aria-hidden="true">⊞</span> 出题台</button>
   </nav>
 </header>
 
 <main class="workspace">
   <section class="stage-card" aria-label="三维舞台">
     <div class="stage-header">
-      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span><label class="duo-puzzle-select" hidden><select id="duo-puzzle" aria-label="选择双人题目"><option value="0">双人样题</option><option value="1">双人进阶</option><option value="custom" hidden>双人自定义</option></select></label></div>
+      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span><label class="duo-puzzle-select" hidden><select id="duo-puzzle" aria-label="选择双人题目" disabled><option value="0">双人样题</option><option value="1">双人进阶</option><option value="custom" hidden>双人自定义</option></select></label></div>
       <div class="segmented" aria-label="镜头">
         <button type="button" data-camera="show" aria-pressed="true">观演</button>
         <button type="button" data-camera="top" aria-pressed="false">俯视</button>
@@ -44,7 +44,7 @@
     <div class="stage-footer">
       <div class="legend"><span><i class="legend-line"></i>激光</span><span><i class="legend-dot"></i>红点</span><span><i class="legend-target"></i>舞者位置</span></div>
       <div class="stage-actions">
-        <button class="text-button demo-trigger" id="demo-start" type="button">自动演示</button>
+        <button class="text-button demo-trigger" id="demo-start" type="button" disabled>自动演示</button>
         <button class="text-button demo-trigger" id="demo-toggle" type="button" hidden>暂停演示</button>
         <button class="text-button" id="demo-stop" type="button" hidden>退出演示</button>
         <button class="text-button" id="undo" type="button" disabled>撤回</button>
