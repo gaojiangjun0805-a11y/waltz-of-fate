@@ -11,6 +11,7 @@ const pi=Math.PI, tau=pi*2;
 const material = (color,roughness=.65,metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const luminous = color => new THREE.MeshBasicMaterial({color,toneMapped:false});
 const beamY=.27;
+const musicStallMs=350;
 
 function radialTexture() {
   const canvas=document.createElement('canvas');
@@ -603,8 +604,9 @@ class LaserStage {
   beatWindow(count,lead=0,base=0){
     if(!this.music||this.music.paused||this.music.seeking||this.music.readyState<3)return null;
     const from=this.music.currentTime;
+    if(from===this.stalledMusicTime)return null;
     const cue=splitBeatCue(from,count,lead);
-    return cue===null?null:{from,cue,count,base};
+    return cue===null?null:{from,cue,count,base,lastTime:from,lastAdvance:performance.now()};
   }
 
   danceTween(count,ms,fn,lead=0){
@@ -616,9 +618,16 @@ class LaserStage {
     const {beat,ms}=animation;
     if(beat){
       const time=this.music.currentTime;
-      if(!this.music.paused&&!this.music.seeking&&this.music.readyState>=3&&time>=beat.from){
-        const progress=clamp((time-beat.from)/(beat.cue-beat.from),0,1);
-        return beat.base+(1-beat.base)*progress;
+      if(!this.music.paused&&!this.music.seeking&&this.music.readyState>=3&&time>=beat.lastTime){
+        if(time>beat.lastTime){
+          beat.lastTime=time;
+          beat.lastAdvance=now;
+        }
+        if(now-beat.lastAdvance<musicStallMs){
+          const progress=clamp((time-beat.from)/(beat.cue-beat.from),0,1);
+          return beat.base+(1-beat.base)*progress;
+        }
+        this.stalledMusicTime=time;
       }
       animation.beat=null;
       animation.start=now-ms*animation.progress;

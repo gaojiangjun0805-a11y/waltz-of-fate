@@ -48,7 +48,7 @@ function render(){
   const beat=splitting?3:team.count%3;
   $('phase-title').textContent=allDone?'两队已完成':names[game.turn]+' · '+(splitting?'同步分腿':'合步');
   $('phase-text').textContent=allDone?'到达顺序：'+game.order.map(i=>names[i]).join(' → '):
-    splitting?'选择一条轴，伸腿归位后换队。':(game.turn?'乙队用方向键。':'甲队用 W A S D。')+'也可点地台、盘面或按钮。';
+    splitting?'分腿归位后换队。方向键选横竖，数字键 1–4 任选。':(game.turn?'乙队用方向键。':'甲队用 W A S D。')+'也可点地台、盘面或按钮。';
   [...$('beat').children].forEach((el,i)=>el.classList.toggle('on',i<beat));
   $('map-size').textContent=board.n+' × '+board.n;
   $('stage-scale').textContent=board.n+' × '+board.n;
@@ -251,7 +251,9 @@ document.addEventListener('keydown',event=>{
   const keyboard=event.key.toLowerCase();
   const team=game.teams[game.turn];
   const key=team.phase==='split'?
-    {1:'horizontal',2:'vertical',3:'diagonal',4:'anti'}[keyboard]:
+    {1:'horizontal',2:'vertical',3:'diagonal',4:'anti',
+      arrowleft:'horizontal',arrowright:'horizontal',a:'horizontal',d:'horizontal',
+      arrowup:'vertical',arrowdown:'vertical',w:'vertical',s:'vertical'}[keyboard]:
     (game.turn?{arrowup:'U',arrowdown:'D',arrowleft:'L',arrowright:'R'}:{w:'U',s:'D',a:'L',d:'R'})[keyboard];
   if(key){
     event.preventDefault();
@@ -266,7 +268,7 @@ setupMusic($('music'),$('music-toggle'));
 render();
 const modelLoading='舞者正在加载，可以先用盘面操作。';
 try{
-  const {createStage}=await import('./stage.mjs?v=9');
+  const {createStage}=await import('./stage.mjs?v=10');
   stage=createStage($('canvas-host'),chooseCell,cameraMode,$('music'));
   stage.setup(board,{...game.teams[0],dots:game.dots});
   stage.showDuo(game,true);

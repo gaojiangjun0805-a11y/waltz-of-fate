@@ -517,7 +517,7 @@ setupMusic($('music'),$('music-toggle'));
 refresh();
 const modelLoading='舞者正在加载，可以先用盘面操作。';
 try{
-  const {createStage}=await import('./stage.mjs?v=9');
+  const {createStage}=await import('./stage.mjs?v=10');
   stage=createStage($('canvas-host'),chooseCell,showCameraMode,$('music'));
   stage.setup(board,state);
   stage.setPaused(demo?.paused);
