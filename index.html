@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#121416">
 <title>命运华尔兹</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=4.1">
+<link rel="stylesheet" href="./style.css?v=5">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
     <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
     <div>
       <h1>命运华尔兹</h1>
-      <span class="subtitle">WALTZ OF FATE</span>
+      <div class="mode-row"><span class="subtitle">WALTZ OF FATE</span><a href="./duo.html?v=5" class="mode-link">双人版 ↗</a></div>
     </div>
   </div>
   <nav aria-label="项目设置">
@@ -107,15 +107,15 @@
 <dialog id="help" aria-labelledby="help-title">
   <div class="dialog-heading"><h2 id="help-title">规则</h2><button class="icon-button" data-close="help" type="button" aria-label="关闭规则">×</button></div>
   <div class="rules-copy">
-    <p><strong>合步</strong>　两人从起点出发，沿上下左右走一格，成对落过的格子不能再走。落脚箭头只移动与它平行、贴着该格的两排红点，越界从对边绕回。起终点没有箭头。</p>
+    <p><strong>合步</strong>　两人从起点出发，沿上下左右走一格，走过的格子可以再走。落脚格有箭头时，所有红点沿该方向平移一格，越界从对边绕回。起终点没有箭头。</p>
     <p><strong>激光</strong>　正交相邻的红点之间产生激光。合步跨过激光，或在红点换位时被激光扫到，都会使本次挑战失败。</p>
     <p><strong>分腿</strong>　每走三格，两人沿同一条轴反向伸腿，踩进九宫格内中心对称的两格。伸出去时避开红点和激光。两脚同时触发箭头，全盘红点一起换位。移动中的激光扫到伸出的腿会失败。随后两人沿原路收腿，归位可以穿过红点或激光，且不触发原地箭头。</p>
-    <p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p>
     <p><strong>完成</strong>　两人合步到终点即完成，即使正好第三步也直接结束。</p>
+    <p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p>
   </div>
 </dialog>
 
 <audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
-<script type="module" src="./app.mjs?v=4"></script>
+<script type="module" src="./app.mjs?v=5"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import { add, arrowAt, axes, difficultyLevels, edges, inside, moves,
-  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=4';
-import { createStage } from './stage.mjs?v=4';
-import { setupMusic } from './music.mjs?v=4';
+  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=5';
+import { createStage } from './stage.mjs?v=5';
+import { setupMusic } from './music.mjs?v=5';
 
 const $ = id => document.getElementById(id);
 const phaseNames={ move:'成对走格', split:'同步分腿', failed:'挑战失败', won:'挑战完成' };
@@ -13,7 +13,6 @@ const phaseHints={
 };
 const errors={
   outside:'不能落在盘外',
-  repeat:'成对走过的格子不能重复',
   edge:'舞者碰到激光',
   point:'伸腿时碰到红点',
   sweep:'红点换位时，激光扫过了舞者',
@@ -45,7 +44,7 @@ function targetPoints(){
     return [];
   }
   if(state.phase==='move'){
-    return Object.values(moves).map(d=>add(state.pos,d)).filter(p=>inside(board.n,p)&&!visited(board,state,p));
+    return Object.values(moves).map(d=>add(state.pos,d)).filter(p=>inside(board.n,p));
   }
   if(state.phase==='split'){
     return Object.entries(axes).flatMap(([,d])=>{
@@ -198,7 +197,7 @@ async function act(key,playback=null){
   const spreading=state.phase==='split';
   const action=spreading?split(board,state,key):step(board,state,key);
   const splitCollision=action.reason==='splitSweep';
-  if(!action.ok&&['outside','repeat','phase'].includes(action.reason)){
+  if(!action.ok&&['outside','phase'].includes(action.reason)){
     if(action.reason!=='phase')note(errors[action.reason],1650);
     return false;
   }
@@ -267,7 +266,7 @@ async function advanceDemo(playback){
 
 function puzzleJob(type,payload,signal){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./puzzle-worker.mjs?v=4',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./puzzle-worker.mjs?v=5',import.meta.url),{type:'module'});
     function finish(callback,value){
       worker.terminate();
       signal?.removeEventListener('abort',cancel);
@@ -350,7 +349,7 @@ function updateSolution(){
       const feet=action.feet.map((cell,i)=>cellName(cell)+(symbols[action.arrows[i]]??''));
       row.textContent=from+' 分腿至 '+feet.join('、')+'，然后回到 '+from;
     } else {
-      row.textContent='合步 '+from+' → '+cellName(action.to)+(action.arrow?'，红点 '+symbols[action.arrow]+' 换位':'');
+      row.textContent='合步 '+from+' → '+cellName(action.to)+(action.arrow?'，全盘红点 '+symbols[action.arrow]+' 换位':'');
     }
     return row;
   }));

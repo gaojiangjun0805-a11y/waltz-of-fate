@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { clone as cloneRig } from './vendor/SkeletonUtils.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { splitReach } from './rules.mjs?v=4';
+import { splitReach } from './rules.mjs?v=5';
 
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const worldPosition = object => object.getWorldPosition(vec());
@@ -94,17 +95,40 @@ class Dancer {
   }
 }
 
-export class Dancers {
-  constructor(group) {
-    this.group=group;
-    this.actors=[];
+let waltzModels;
+function loadModels(){
+  if(!waltzModels){
     const loader=new GLTFLoader();
-    this.loaded=Promise.all([
+    waltzModels=Promise.all([
       loader.loadAsync('./assets/dancer-midnight.glb'),
       loader.loadAsync('./assets/dancer-ivory.glb')
-    ]).then(models => {
-      this.actors=models.map((m,i)=>new Dancer(m.scene,i===0?.92:.91));
-      this.group.add(...this.actors.map(a=>a.anchor));
+    ]);
+  }
+  return waltzModels;
+}
+
+export class Dancers {
+  constructor(group,palette=null) {
+    this.actors=[];
+    this.loaded=loadModels().then(models=>{
+      const finishes=new Map();
+      this.actors=models.map((model,i)=>{
+        const rig=cloneRig(model.scene);
+        if(palette)rig.traverse(object=>{
+          if(!object.isMesh||Array.isArray(object.material))return;
+          const material=object.material;
+          const color=palette[material.name];
+          if(!color)return;
+          if(!finishes.has(material)){
+            const colored=material.clone();
+            colored.color.set(color);
+            finishes.set(material,colored);
+          }
+          object.material=finishes.get(material);
+        });
+        return new Dancer(rig,i===0?.92:.91);
+      });
+      group.add(...this.actors.map(actor=>actor.anchor));
     });
   }
 

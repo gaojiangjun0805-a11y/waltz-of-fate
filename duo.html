@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121416">
+<title>命运华尔兹 · 双人版</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css?v=5">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<header class="masthead">
+  <div class="wordmark">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+    <div>
+      <h1>命运华尔兹</h1>
+      <div class="mode-row"><span class="subtitle">WALTZ OF FATE</span><strong class="mode-current">双人版</strong><a href="./index.html?v=5" class="mode-link">单人版 ↗</a></div>
+    </div>
+  </div>
+  <nav aria-label="项目设置">
+    <button class="button quiet music-button" id="music-toggle" type="button" aria-pressed="false" aria-label="播放音乐" title="播放音乐"><span class="music-note" aria-hidden="true">♫</span><span class="music-label" aria-hidden="true">音乐</span></button>
+    <button class="button quiet" id="help-open" type="button">规则</button>
+    <label class="duo-puzzle-select"><select id="duo-puzzle" aria-label="选择双人题目"><option value="0">双人样题</option><option value="1">双人进阶</option></select></label>
+  </nav>
+</header>
+
+<main class="workspace">
+  <section class="stage-card" aria-label="三维舞台">
+    <div class="stage-header">
+      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span></div>
+      <div class="segmented" aria-label="镜头">
+        <button type="button" data-camera="show" aria-pressed="true">观演</button>
+        <button type="button" data-camera="top" aria-pressed="false">俯视</button>
+        <button type="button" data-camera="close" aria-pressed="false">近景</button>
+      </div>
+    </div>
+    <div class="stage-view" id="stage-view">
+      <div id="canvas-host"></div>
+      <div class="stage-note" id="stage-note" role="status">舞台加载中…</div>
+      <div class="stage-coordinate" id="stage-coordinate"></div>
+      <div class="stage-scale" id="stage-scale"></div>
+    </div>
+    <div class="stage-footer">
+      <div class="legend"><span><i class="legend-line"></i>激光</span><span><i class="legend-dot"></i>红点</span><span><i class="legend-target"></i>舞者位置</span></div>
+      <div class="stage-actions">
+        <button class="text-button demo-trigger" id="demo-start" type="button">自动演示</button>
+        <button class="text-button demo-trigger" id="demo-toggle" type="button" hidden>暂停演示</button>
+        <button class="text-button" id="demo-stop" type="button" hidden>退出演示</button>
+        <button class="text-button" id="undo" type="button" disabled>撤回</button>
+        <button class="text-button" id="reset" type="button">重开本题</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="console" aria-label="盘面和动作">
+    <section class="board-panel">
+      <div class="panel-heading"><h2>当前盘面</h2><span class="number-tag" id="map-size"></span></div>
+      <div id="map" class="mini-board" aria-label="当前盘面，可点击格子操作"></div>
+      <div class="duo-teams" id="duo-teams" aria-label="两队进度">
+        <div class="duo-team" data-team="0"><strong>甲队</strong><span></span></div>
+        <div class="duo-team" data-team="1"><strong>乙队</strong><span></span></div>
+      </div>
+    </section>
+    <section class="move-panel">
+      <div class="panel-heading"><h2>动作</h2><div id="beat" class="beat" aria-label="三拍进度"><i></i><i></i><i></i></div></div>
+      <div class="state" aria-live="polite"><strong id="phase-title"></strong><span id="phase-text"></span></div>
+      <div class="action-pad" id="action-pad"></div>
+    </section>
+  </aside>
+</main>
+
+<dialog id="help" aria-labelledby="help-title">
+  <div class="dialog-heading"><h2 id="help-title">双人规则</h2><button class="icon-button" id="help-close" type="button" aria-label="关闭规则">×</button></div>
+  <div class="rules-copy">
+    <p><strong>轮流行动</strong>　甲队从金色起点出发，乙队从蓝色起点出发。两队共用一个盘面和终点，各自累计合步。满三步的队伍先完成分腿，再交给另一队。</p>
+    <p><strong>红点联动</strong>　每次踩上箭头，所有红点一起按箭头移位。分腿同时触发两格箭头。走过的格子可以再走。</p>
+    <p><strong>两队安全</strong>　不能踩进另一队当前所站格，也不能让换位中的激光扫中另一队。碰到激光或动作受阻时，可重选方向。</p>
+    <p><strong>到达顺序</strong>　第一队到达后腾出终点，另一队继续走完。电脑甲队用 W A S D，乙队用方向键。分腿可共用数字键 1–4，也可点动作按钮。</p>
+    <p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p>
+  </div>
+</dialog>
+
+<audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
+<script type="module" src="./duo.mjs?v=5"></script>
+</body>
+</html>

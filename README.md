@@ -1,6 +1,6 @@
 # 命运华尔兹 · 非商用试玩
 
-静态 HTML 游戏。通过 HTTP 服务打开 `index.html` 即可试玩。
+通过 HTTP 服务打开 [单人版](index.html) 或 [双人版](duo.html) 即可试玩。
 
 ## 资源来源
 

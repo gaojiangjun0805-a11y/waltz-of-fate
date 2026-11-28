@@ -8,7 +8,8 @@ export const add = ([x,y],[dx,dy]) => [x+dx,y+dy];
 const vertexKey = ([x,y]) => x + 32*y;
 const mark = (n,[x,y]) => 1n << BigInt(y*n+x);
 const wrap = (x,n) => (x+n)%n;
-export const arrowAt = (board,p) => same(board.start,p) || same(board.end,p) ? '' : board.arrows[p[1]][p[0]];
+export const arrowAt = (board,p) => same(board.start,p) || same(board.end,p) ||
+  (board.otherStart && same(board.otherStart,p)) ? '' : board.arrows[p[1]][p[0]];
 export const visited = (board, state, p) => (state.visited & mark(board.n,p)) !== 0n;
 
 export function prepare(board) {
@@ -37,39 +38,24 @@ function obstacle(dots, from, to) {
   return lookup.has(vertexKey(a)) && lookup.has(vertexKey(b)) ? 'edge' : '';
 }
 
-function shift(board,dots,dir, landing=null) {
-  const [dx,dy] = moves[dir];
-  const dim = dx ? 1 : 0;
-  const q = dots.map(point => {
-    const moved = !landing || point[dim] === landing[dim] || point[dim] === landing[dim]+1;
-    const target = moved ? add(point,[dx,dy]) : point;
-    const to = target.map(v => wrap(v,board.n+1));
-    return { from:point, to, wrapped:!same(to,target), moved };
+function shift(board,dots,delta){
+  const tracks=dots.map(from=>{
+    const target=add(from,delta);
+    const to=target.map(v=>wrap(v,board.n+1));
+    return { from,to,wrapped:!same(to,target),moved:!same(from,to) };
   });
-  return { dots:q.map(p => p.to), tracks:q, dir };
-}
-
-function swept(dots, landing, dir) {
-  const [dx,dy] = moves[dir];
-  const [x,y] = landing;
-  // The only beam that can sweep a cell center is its boundary
-  // perpendicular to the shift, moving from the trailing side to the leading side.
-  const a = [x+Number(dx<0), y+Number(dy<0)];
-  const b = add(a,[Math.abs(dy),Math.abs(dx)]);
-  const lookup = new Set(dots.map(vertexKey));
-  return lookup.has(vertexKey(a)) && lookup.has(vertexKey(b));
+  return { dots:tracks.map(track=>track.to),tracks };
 }
 
 export function step(board,state,dir) {
   if (state.phase !== 'move' || !moves[dir]) return { ok:false, reason:'phase' };
   const to = add(state.pos,moves[dir]);
   if (!inside(board.n,to)) return { ok:false, reason:'outside' };
-  if (visited(board,state,to)) return { ok:false, reason:'repeat' };
   const blocked = obstacle(state.dots,state.pos,to);
   if (blocked) return { ok:false, reason:blocked, to };
   const arrow = arrowAt(board,to);
-  const shifts = arrow ? [shift(board,state.dots,arrow,to)] : [];
-  if (arrow && swept(state.dots,to,arrow)) return { ok:false, reason:'sweep', to, shifts };
+  const shifts = arrow ? [shift(board,state.dots,moves[arrow])] : [];
+  if (arrow && sweepsCell(state.dots,shifts[0],to)) return { ok:false, reason:'sweep', to, shifts };
   const count = state.count+1;
   return {
     ok:true, to, shifts,
@@ -112,6 +98,18 @@ function sweptContact(a,b,delta,leg){
   );
 }
 
+export function sweepsCell(dots,shift,cell){
+  const center=add(cell,[.5,.5]);
+  for(const {a,b,i,j} of edges(dots)){
+    const first=shift.tracks[i], second=shift.tracks[j];
+    if(first.wrapped||second.wrapped||!first.moved)continue;
+    const delta=subtract(first.to,a);
+    if(!same(delta,subtract(second.to,b)))continue;
+    if(segmentContact(center,subtract(center,delta),a,b)!==Infinity)return true;
+  }
+  return false;
+}
+
 function splitSweep(state,feet,shift,delta){
   const center=add(state.pos,[.5,.5]);
   const legs=feet.map(p=>{
@@ -149,52 +147,71 @@ export function split(board,state,axis) {
   // Apply both directions simultaneously. Sequential wrapping is commutative on the vertex grid.
   const directions = feet.map(p => arrowAt(board,p)).filter(Boolean);
   const [dxTotal,dyTotal] = directions.reduce((v,d) => add(v,moves[d]),[0,0]);
-  const tracks = state.dots.map(from => {
-    const target = add(from,[dxTotal,dyTotal]);
-    const to = target.map(v => wrap(v,board.n+1));
-    return { from,to,wrapped:!same(to,target),moved:!same(from,to) };
-  });
-  const dots = tracks.map(p => p.to);
-  const globalShift = { dots,tracks,global:true };
+  const globalShift=shift(board,state.dots,[dxTotal,dyTotal]);
   const shifts = directions.length ? [globalShift] : [];
   if(dxTotal||dyTotal){
     const hit=splitSweep(state,feet,globalShift,[dxTotal,dyTotal]);
     if(hit)return { ok:false,reason:'splitSweep',feet,shifts,hit };
   }
-  return { ok:true, feet, directions, shifts, next:{ ...state, dots, phase:'move' } };
+  return { ok:true, feet, directions, shifts, next:{ ...state, dots:globalShift.dots, phase:'move' } };
 }
 
 export function analyzeSolution(board,limit=Infinity) {
-  const path=[];
-  const distance = p => Math.abs(p[0]-board.end[0])+Math.abs(p[1]-board.end[1]);
-  const moveKeys = Object.keys(moves), axisKeys = Object.keys(axes);
-  let exhausted=false;
-  function search(state,maxDepth) {
-    if (state.phase === 'won') return true;
-    if (maxDepth < distance(state.pos)) return false;
-    if (limit===0) {
-      exhausted=true;
-      return false;
+  const distance=p=>Math.abs(p[0]-board.end[0])+Math.abs(p[1]-board.end[1]);
+  const moveKeys=Object.keys(moves), axisKeys=Object.keys(axes);
+  const cellCount=board.n**2;
+  const slotBits=BigInt(Math.ceil(Math.log2(4*cellCount)));
+  const vertexBits=Array.from({length:(board.n+1)**2},(_,i)=>1n<<BigInt(i));
+  const best=new Map();
+  const buckets=new Map();
+  let priority=distance(board.start), pending=0;
+
+  function signature(state){
+    const [x,y]=state.pos;
+    const beat=state.phase==='split'?3:state.count%3;
+    let occupied=0n;
+    for(const [vx,vy] of state.dots)occupied|=vertexBits[vx+(board.n+1)*vy];
+    // Returning to a cell is useful if the lasers or three-step phase changed.
+    return (occupied<<slotBits)|BigInt(beat*cellCount+y*board.n+x);
+  }
+
+  function enqueue(state,parent,key){
+    const id=signature(state);
+    if((best.get(id)??Infinity)<=state.count)return;
+    best.set(id,state.count);
+    const cost=state.count+distance(state.pos);
+    if(!buckets.has(cost))buckets.set(cost,[]);
+    buckets.get(cost).push({ state,parent,key,id });
+    pending++;
+  }
+
+  enqueue(prepare(board),null,null);
+  while(pending){
+    const bucket=buckets.get(priority);
+    if(!bucket?.length){
+      buckets.delete(priority++);
+      continue;
     }
+    const node=bucket.pop();
+    pending--;
+    const {state,id}=node;
+    if(state.count!==best.get(id))continue;
+    if(state.phase==='won'){
+      const route=[];
+      for(let action=node;action.parent;action=action.parent)route.push(action.key);
+      return { status:'solved', route:route.reverse() };
+    }
+    if(limit===0)return { status:'limit', route:null };
     limit--;
-    const spreading = state.phase === 'split';
-    const choices = spreading ? axisKeys : [...moveKeys].sort((a,b) =>
-      distance(add(state.pos,moves[a]))-distance(add(state.pos,moves[b])));
-    for (const key of choices) {
-      const action = spreading ? split(board,state,key) : step(board,state,key);
-      if (!action.ok) continue;
-      path.push(key);
-      if (search(action.next,maxDepth-Number(!spreading))) return true;
-      path.pop();
-      if(exhausted)return false;
+    const spreading=state.phase==='split';
+    const choices=spreading?axisKeys:moveKeys;
+    for(let i=choices.length-1;i>=0;i--){
+      const key=choices[i];
+      const action=spreading?split(board,state,key):step(board,state,key);
+      if(action.ok)enqueue(action.next,node,key);
     }
-    return false;
   }
-  const initial=prepare(board);
-  for (let depth=distance(board.start); depth<board.n**2&&!exhausted; depth+=2) {
-    if (search(initial,depth)) return { status:'solved', route:path.slice() };
-  }
-  return { status:exhausted?'limit':'unsolvable', route:null };
+  return { status:'unsolvable', route:null };
 }
 
 export function findSolution(board,limit=40000) {

@@ -81,7 +81,7 @@ nav,.editor-buttons,.dialog-footer { display:flex; gap:8px; align-items:center }
 .cell:focus-visible { outline-offset:-2px; z-index:3 }
 .cell.is-start,.cell.is-end { font-size:calc(var(--arrow-size,22px)*.76); font-family:"Songti SC","STSong",serif; color:#37483f; font-weight:800; background:#d3ddcd }
 .cell.is-end { color:#77512d; background:#ead0aa }
-.cell.is-visited:not(.is-start) { background:#e1d9cc; color:#847e73 }
+.cell.is-visited:not(.is-start,.is-target,.is-active) { background:#e1d9cc; color:#847e73 }
 .cell.is-target { box-shadow:inset 0 0 0 1px #68a694; background:#e5eee4; color:#476b5d }
 .cell.is-active { background:#284f48; color:#fff6e7; z-index:2 }
 .cell.is-active:after { content:""; position:absolute; inset:3px; border:1px solid #9ed4bc; pointer-events:none }
@@ -209,6 +209,34 @@ select { border-radius:5px; padding:7px 10px; border:1px solid #59534c; backgrou
 
 @media(max-width:345px) {
   .brand-mark { display:none }
+}
+
+.mode-row { display:flex; align-items:center; gap:8px; margin-top:8px }
+.mode-row .subtitle { margin-top:0 }
+.mode-link,.mode-current { font-size:11px; line-height:1; white-space:nowrap; text-decoration:none; border-left:1px solid #55483d; padding-left:8px; color:var(--gold) }
+.mode-link:hover { text-decoration:underline; text-underline-offset:2px }
+.mode-current { color:#d7d2c8 }
+.duo-puzzle-select select { color:var(--gold-ink); background:var(--gold); border-color:var(--gold); font-size:12px; font-weight:680 }
+.duo-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:11px }
+.duo-team { display:grid; gap:3px; padding:7px 6px; border:1px solid #cabbaa; border-left:3px solid #b68138; border-radius:4px; background:#e0cea9 }
+.duo-team[data-team="1"] { border-left-color:#388898; background:#cbdde0 }
+.duo-team.active { border-bottom-color:#6a4f31; box-shadow:inset 0 0 0 1px #a67a4b }
+.duo-team[data-team="1"].active { border-bottom-color:#487383; box-shadow:inset 0 0 0 1px #6c9ba4 }
+.duo-team strong { font-size:12px }
+.duo-team span { font-size:10px; color:#424340 }
+.cell.is-team-a { background:#825a2b; color:#fff2c5; z-index:2 }
+.cell.is-team-b { background:#286376; color:#d7fbff; z-index:2 }
+.cell.is-team-a:hover:enabled { background:#825a2b }
+.cell.is-team-b:hover:enabled { background:#286376 }
+.cell.is-duo-origin { font-weight:800; color:#81531d; background:#ead6ad }
+.cell.is-duo-other { font-weight:800; color:#316675; background:#d1e1e2 }
+.cell.is-team-a.is-duo-origin { background:#825a2b; color:#fff2c5 }
+.cell.is-team-b.is-duo-other { background:#286376; color:#d7fbff }
+@media(max-width:700px) {
+  .mode-row { margin-top:6px }
+  .mode-row .subtitle { display:none }
+  .mode-row :first-child { border-left:0; padding-left:0 }
+  .duo-puzzle-select select { padding:5px }
 }
 
 .rules-copy a { color:var(--gold); text-underline-offset:3px }

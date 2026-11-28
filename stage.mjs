@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { arrowAt, edges, same } from './rules.mjs?v=4';
-import { Dancers, idleTurnRate } from './dancers.mjs?v=4';
-import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=4';
+import { arrowAt, edges, same } from './rules.mjs?v=5';
+import { Dancers, idleTurnRate } from './dancers.mjs?v=5';
+import { recordedBeatAt, silentBeatAt } from './waltz-beats.mjs?v=5';
 
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const lerp = THREE.MathUtils.lerp;
@@ -322,6 +322,28 @@ class LaserStage {
     }
   }
 
+  enableDuo(){
+    this.duoCrews=[this.dancers,new Dancers(this.group,{
+      'Midnight wool':'#355577','Satin lapels':'#6e9caf','Pleated wool trousers':'#253650',
+      'Champagne satin':'#439bac','Copper lining':'#285467','Satin dance shoes':'#4b7691'
+    })];
+    return Promise.all(this.duoCrews.map(crew=>crew.loaded));
+  }
+
+  showDuo(game,reset=false){
+    this.duoAngles??=[0,pi/4];
+    if(reset)this.duoAngles=game.teams.map((team,index)=>team.count*pi/3+index*pi/4);
+    else if(this.duoGame)this.duoAngles[this.duoGame.turn]=this.pairAngle;
+    this.duoGame=game;
+    this.setState({...game.teams[game.turn],dots:game.dots},reset);
+    this.pairAngle=this.duoAngles[game.turn];
+    this.currentMarker.material.color.set(game.turn?'#78ddeb':'#ffda9a');
+    const waiting=game.teams[1-game.turn];
+    this.waitingMarker.visible=waiting.phase!=='won';
+    this.waitingMarker.material.color.set(game.turn?'#ffda9a':'#78ddeb');
+    this.waitingMarker.position.copy(this.cell(waiting.pos)).setY(.013);
+  }
+
   setup(board,state) {
     if(this.board?.n!==board.n&&this.mode==='free')this.setCamera('show');
     this.board=board;
@@ -349,11 +371,12 @@ class LaserStage {
     this.tiles=new THREE.Group();
     this.scene.add(this.tiles);
     const tileMat=[material('#343540',.59,.19),material('#3c3b46',.61,.18)];
-    const start=material('#334f4c',.5,.22),end=material('#604c36',.49,.24);
+    const start=material(board.otherStart?'#62503c':'#334f4c',.5,.22),end=material('#604c36',.49,.24);
+    const secondStart=board.otherStart?material('#315563',.5,.22):null;
     this.normal=tileMat;
     this.tileMeshes=[];
-    const glyphs=Object.fromEntries([...Object.keys({U:0,D:0,R:0,L:0}),'起','终'].map(g=>[
-      g,new THREE.MeshBasicMaterial({map:glyphTexture(g,g==='起'?'#bdf1d6':g==='终'?'#ffdbac':'#d4ac7d'),transparent:true,
+    const glyphs=Object.fromEntries([...Object.keys({U:0,D:0,R:0,L:0}),'起','甲','乙','终'].map(g=>[
+      g,new THREE.MeshBasicMaterial({map:glyphTexture(g,({起:'#bdf1d6',甲:'#ffda9a',乙:'#a0e9f3',终:'#ffdbac'})[g]??'#d4ac7d'),transparent:true,
         polygonOffset:true,polygonOffsetFactor:-3,depthWrite:false,toneMapped:false})
     ]));
     const tileG=new THREE.BoxGeometry(.971,.045,.971);
@@ -361,11 +384,12 @@ class LaserStage {
     for(let y=0;y<board.n;y++)for(let x=0;x<board.n;x++){
       const cell=[x,y];
       const origin=same(cell,board.start), destination=same(cell,board.end);
-      const mat=origin?start:destination?end:tileMat[(x+y)%2];
+      const second=board.otherStart&&same(cell,board.otherStart);
+      const mat=origin?start:second?secondStart:destination?end:tileMat[(x+y)%2];
       const mesh=new THREE.Mesh(tileG,mat);
       mesh.position.copy(this.cell(cell)).setY(-.025);
       mesh.receiveShadow=true;
-      const glyph=origin?'起':destination?'终':arrowAt(board,cell);
+      const glyph=origin?(board.otherStart?'甲':'起'):second?'乙':destination?'终':arrowAt(board,cell);
       if(glyph){
         const arrow=new THREE.Mesh(arrowG,glyphs[glyph]);
         arrow.position.y=.030;
@@ -379,6 +403,12 @@ class LaserStage {
     this.tiles.add(this.currentMarker=new THREE.Mesh(
       new THREE.RingGeometry(.384,.405,60),luminous('#a0e2c4')));
     this.currentMarker.rotation.x=-pi/2;
+    if(board.otherStart){
+      this.waitingMarker=new THREE.Mesh(new THREE.RingGeometry(.384,.405,60),luminous('#78ddeb'));
+      this.waitingMarker.rotation.x=-pi/2;
+      this.waitingMarker.visible=false;
+      this.tiles.add(this.waitingMarker);
+    }
     this.targets=new THREE.Group();
     this.tiles.add(this.targets);
     this.lasers=new THREE.Group();
@@ -636,13 +666,12 @@ class LaserStage {
         const pair=after.get(edgeKey(edge));
         const fixed=pair&&!shift.tracks[i].wrapped&&!shift.tracks[j].wrapped;
         if(fixed)after.delete(edgeKey(edge));
-        if(!fixed&&shift.global)return {a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,1-t*3)};
-        return {a:active[i].p,b:active[j].p,alpha:fixed?1:Math.max(0,1-t*2.2)};
+        return fixed
+          ? {a:active[i].p,b:active[j].p,alpha:1}
+          : {a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,1-t*3)};
       });
       for(const edge of after.values()){
-        const {i,j}=edge;
-        if(shift.global)beams.push({a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,(t-.80)/.20)});
-        else beams.push({a:active[i].p,b:active[j].p,alpha:Math.max(0,(t-.43)/.57)});
+        beams.push({a:this.vertex(edge.a),b:this.vertex(edge.b),alpha:Math.max(0,(t-.80)/.20)});
       }
     }
     this.emitters.forEach(({g,halo},i)=>{
@@ -698,7 +727,21 @@ class LaserStage {
     this.facade.visible=this.camera.position.z>this.facadeBoundary;
     this.instant=false;
     this.renderLasers();
-    this.dancers.place(this.center,{pairAngle:this.pairAngle,axis:this.splitAxis,turn:this.turn,stretch:this.stretch,walking:this.walking,
+    const active=this.duoGame?this.duoCrews[this.duoGame.turn]:this.dancers;
+    if(this.duoGame){
+      const other=1-this.duoGame.turn;
+      const waiting=this.duoGame.teams[other];
+      const crew=this.duoCrews[other];
+      const visible=waiting.phase!=='won';
+      for(const actor of crew.actors)actor.anchor.visible=visible;
+      for(const actor of active.actors)actor.anchor.visible=true;
+      if(visible){
+        const beat=this.music&&!this.music.paused?recordedBeatAt(this.music.currentTime):silentBeatAt(t);
+        if(beat&&this.pausedAt===undefined)this.duoAngles[other]=(this.duoAngles[other]+dt*idleTurnRate)%tau;
+        crew.place(this.cell(waiting.pos),{pairAngle:this.duoAngles[other],idle:{beat,mix:1},time:t});
+      }
+    }
+    active.place(this.center,{pairAngle:this.pairAngle,axis:this.splitAxis,turn:this.turn,stretch:this.stretch,walking:this.walking,
       idle:{beat:this.idleBeat,mix:this.idleMix},time:t,
       celebration:this.state.phase==='won'?.8+.2*Math.sin(t*3):0});
     this.renderer.toneMappingExposure=1.27+this.flare*.52;
