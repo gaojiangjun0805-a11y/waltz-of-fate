@@ -216,7 +216,7 @@ select { border-radius:5px; padding:7px 10px; border:1px solid #59534c; backgrou
 .mode-link,.mode-current { font-size:11px; line-height:1; white-space:nowrap; text-decoration:none; border-left:1px solid #55483d; padding-left:8px; color:var(--gold) }
 .mode-link:hover { text-decoration:underline; text-underline-offset:2px }
 .mode-current { color:#d7d2c8 }
-.duo-puzzle-select select { color:var(--gold-ink); background:var(--gold); border-color:var(--gold); font-size:12px; font-weight:680 }
+.duo-puzzle-select select { color:#ecdcc8; background:#262527; border-color:#5c493a; font-size:12px; font-weight:650; padding:4px 7px }
 .duo-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:11px }
 .duo-team { display:grid; gap:3px; padding:7px 6px; border:1px solid #cabbaa; border-left:3px solid #b68138; border-radius:4px; background:#e0cea9 }
 .duo-team[data-team="1"] { border-left-color:#388898; background:#cbdde0 }
@@ -238,5 +238,12 @@ select { border-radius:5px; padding:7px 10px; border:1px solid #59534c; backgrou
   .mode-row :first-child { border-left:0; padding-left:0 }
   .duo-puzzle-select select { padding:5px }
 }
+.solution-team { display:inline-block; margin-right:7px; font-weight:700; color:#ffda9a }
+.solution-team[data-team="1"] { color:#a0e9f3 }
+[hidden] { display:none!important }
+.mode-row .mode-link { border:1px solid #524237; padding:5px 8px; border-radius:4px; color:#c8b9a9 }
+.mode-row .mode-link[aria-current="page"] { color:#ffe1b5; background:#3d3027; border-color:#785c48 }
+.stage-title .duo-puzzle-select { min-width:0 }
+.stage-title .duo-puzzle-select select { max-width:116px }
 
 .rules-copy a { color:var(--gold); text-underline-offset:3px }

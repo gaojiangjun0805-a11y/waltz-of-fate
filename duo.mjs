@@ -1,8 +1,10 @@
-import { add, arrowAt, axes, edges, inside, moves, same, symbols } from './rules.mjs?v=5.2';
-import { prepareDuo, duoAction } from './duo-rules.mjs?v=5.2';
-import { duoPuzzles } from './duo-puzzles.mjs?v=5.2';
-import { createStage } from './stage.mjs?v=5.2';
-import { setupMusic } from './music.mjs?v=5.2';
+import { add, axes, moves, same, symbols } from './rules.mjs?v=6';
+import { prepareDuo, duoAction } from './duo-rules.mjs?v=6';
+import { duoPuzzles } from './duo-puzzles.mjs?v=6';
+import { createStage } from './stage.mjs?v=6';
+import { setupMusic } from './music.mjs?v=6';
+import { coord, renderDuoGrid } from './duo-grid.mjs?v=6';
+import { setupDuoEditor } from './duo-editor.mjs?v=6';
 
 const $=id=>document.getElementById(id);
 const names=['甲队','乙队'];
@@ -15,9 +17,8 @@ const failure={
   sweep:'换位的激光会扫到落脚格。',splitSweep:'换位的激光会扫到伸出的腿。',
   occupied:'另一队正在这个格子里。',partnerSweep:'换位的激光会扫到另一队。'
 };
-const coord=([x,y])=>String.fromCharCode(65+x)+(y+1);
 let board=duoPuzzles[0], game=prepareDuo(board), history=[];
-let stage, busy=false, ready=false, demo=null, noteTimer;
+let stage, busy=false, ready=false, demo=null, noteTimer, customBoard;
 
 function note(message,ms=0){
   clearTimeout(noteTimer);
@@ -26,46 +27,19 @@ function note(message,ms=0){
 }
 
 function renderMap(){
-  const map=$('map'), n=board.n;
   const active=game.teams[game.turn];
-  map.style.setProperty('--n',n);
-  map.style.setProperty('--arrow-size',Math.min(23,124/n)+'px');
-  const nodes=[];
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    const p=[x,y];
-    const first=same(p,board.start),second=same(p,board.otherStart),end=same(p,board.end);
-    const cell=document.createElement('button');
-    cell.type='button';
-    cell.className='cell';
-    cell.dataset.cell=x+','+y;
-    cell.disabled=!ready||busy||Boolean(demo)||game.order.length===2;
-    cell.textContent=first?'甲':second?'乙':end?'终':symbols[arrowAt(board,p)]??'';
-    cell.setAttribute('aria-label',coord(p)+' '+cell.textContent);
-    if(first)cell.classList.add('is-duo-origin');
-    if(second)cell.classList.add('is-duo-other');
-    if(end)cell.classList.add('is-end');
-    if(active.phase==='move'&&Object.values(moves).some(dir=>same(add(active.pos,dir),p)))cell.classList.add('is-target');
-    game.teams.forEach((team,i)=>{
-      if(team.phase!=='won'&&same(team.pos,p))cell.classList.add(i?'is-team-b':'is-team-a');
-    });
-    nodes.push(cell);
-  }
-  const marker=(className,[x,y])=>{
-    const el=document.createElement('span');
-    el.className=className;
-    el.style.left=x/n*100+'%';
-    el.style.top=y/n*100+'%';
-    nodes.push(el);
-    return el;
-  };
-  for(const {a,b} of edges(game.dots)){
-    const beam=marker('map-beam',[(a[0]+b[0])/2,(a[1]+b[1])/2]);
-    const horizontal=a[1]===b[1];
-    beam.style.width=horizontal?100/n+'%':'2px';
-    beam.style.height=horizontal?'2px':100/n+'%';
-  }
-  for(const dot of game.dots)marker('map-dot',dot);
-  map.replaceChildren(...nodes);
+  renderDuoGrid($('map'),board,{
+    dots:game.dots,
+    locked:!ready||busy||Boolean(demo)||game.order.length===2,
+    decorate(cell,pos){
+      if(active.phase==='move'&&Object.values(moves).some(dir=>same(add(active.pos,dir),pos))){
+        cell.classList.add('is-target');
+      }
+      game.teams.forEach((team,i)=>{
+        if(team.phase!=='won'&&same(team.pos,pos))cell.classList.add(i?'is-team-b':'is-team-a');
+      });
+    }
+  });
 }
 
 function render(){
@@ -77,11 +51,10 @@ function render(){
   $('phase-text').textContent=allDone?'到达顺序：'+game.order.map(i=>names[i]).join(' → '):
     splitting?'选择一条轴，伸腿归位后换队。':(game.turn?'乙队用方向键。':'甲队用 W A S D。')+'也可点地台、盘面或按钮。';
   [...$('beat').children].forEach((el,i)=>el.classList.toggle('on',i<beat));
-  $('puzzle-name').textContent=board.name;
   $('map-size').textContent=board.n+' × '+board.n;
   $('stage-scale').textContent=board.n+' × '+board.n;
   $('stage-coordinate').textContent=allDone?'终点':names[game.turn]+' · '+coord(team.pos)+' · '+team.count+' 步';
-  $('duo-puzzle').disabled=busy||Boolean(demo);
+  $('duo-puzzle').disabled=$('edit-open').disabled=!ready||busy||Boolean(demo);
   $('undo').disabled=busy||!history.length;
   $('reset').disabled=busy;
   $('undo').hidden=$('reset').hidden=Boolean(demo);
@@ -102,9 +75,9 @@ function render(){
   pad.classList.toggle('split',splitting);
   if(demo){
     const caption=document.createElement('span');
-    caption.textContent=(allDone?'演示完成':demo.paused?'演示暂停':'自动演示')+' · '+demo.index+' / '+board.route.length;
+    caption.textContent=(allDone?'演示完成':demo.paused?'演示暂停':'自动演示')+' · '+demo.index+' / '+demo.route.length;
     const progress=document.createElement('progress');
-    progress.max=board.route.length;
+    progress.max=demo.route.length;
     progress.value=demo.index;
     progress.setAttribute('aria-label','演示进度');
     const wrapper=document.createElement('div');
@@ -183,6 +156,10 @@ function reset(next=board){
   if(busy||demo)return;
   const redraw=next!==board;
   board=next;
+  const preset=duoPuzzles.indexOf(board);
+  if(preset<0)customBoard=board;
+  $('duo-puzzle').querySelector('[value="custom"]').hidden=!customBoard;
+  $('duo-puzzle').value=preset<0?'custom':String(preset);
   game=prepareDuo(board);
   history=[];
   if(redraw)stage?.setup(board,{...game.teams[0],dots:game.dots});
@@ -193,10 +170,10 @@ function reset(next=board){
 
 function schedule(playback,delay){
   clearTimeout(playback.timer);
-  if(playback!==demo||playback.paused||busy||playback.index===board.route.length)return;
+  if(playback!==demo||playback.paused||busy||playback.index===playback.route.length)return;
   playback.timer=setTimeout(async()=>{
     if(playback!==demo)return;
-    const moved=await act(board.route[playback.index],playback);
+    const moved=await act(playback.route[playback.index],playback);
     if(playback!==demo)return;
     if(moved)schedule(playback,340);
     else{
@@ -218,14 +195,19 @@ function stopDemo(){
   render();
 }
 
-$('demo-start').addEventListener('click',()=>{
+function startDemo(){
   if(!ready||busy||demo)return;
-  demo={saved:game,index:0,paused:false,timer:null};
+  if(!board.route){
+    note('先在出题台验解，再自动演示。',2600);
+    return;
+  }
+  demo={saved:game,route:board.route,index:0,paused:false,timer:null};
   game=prepareDuo(board);
   stage?.showDuo(game,true);
   render();
   schedule(demo,380);
-});
+}
+$('demo-start').addEventListener('click',startDemo);
 $('demo-toggle').addEventListener('click',()=>{
   if(!demo)return;
   demo.paused=!demo.paused;
@@ -235,7 +217,18 @@ $('demo-toggle').addEventListener('click',()=>{
 });
 $('demo-stop').addEventListener('click',stopDemo);
 $('reset').addEventListener('click',()=>reset());
-$('duo-puzzle').addEventListener('change',e=>reset(duoPuzzles[Number(e.target.value)]));
+$('duo-puzzle').addEventListener('change',event=>{
+  const value=event.target.value;
+  reset(value==='custom'?customBoard:duoPuzzles[Number(value)]);
+});
+setupDuoEditor({
+  getBoard:()=>board,
+  canEdit:()=>ready&&!busy&&!demo,
+  load(next,demonstrate){
+    reset(next);
+    if(demonstrate)startDemo();
+  }
+});
 $('undo').addEventListener('click',()=>{
   if(busy||demo||!history.length)return;
   game=history.pop();
@@ -254,8 +247,8 @@ $('action-pad').addEventListener('click',event=>{
 $('help-open').addEventListener('click',()=>$('help').showModal());
 $('help-close').addEventListener('click',()=>$('help').close());
 document.addEventListener('keydown',event=>{
-  if(event.repeat||event.ctrlKey||event.metaKey||event.altKey||demo||$('help').open||
-    ['BUTTON','SELECT','INPUT'].includes(event.target.tagName)&&event.key===' ')return;
+  if(event.repeat||event.ctrlKey||event.metaKey||event.altKey||demo||document.querySelector('dialog[open]')||
+    ['SELECT','INPUT','TEXTAREA'].includes(event.target.tagName))return;
   const keyboard=event.key.toLowerCase();
   const team=game.teams[game.turn];
   const key=team.phase==='split'?

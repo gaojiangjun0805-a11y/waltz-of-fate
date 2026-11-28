@@ -1,7 +1,8 @@
 import { add, arrowAt, axes, difficultyLevels, edges, inside, moves,
-  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=5.2';
-import { createStage } from './stage.mjs?v=5.2';
-import { setupMusic } from './music.mjs?v=5.2';
+  prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=6';
+import { createStage } from './stage.mjs?v=6';
+import { setupMusic } from './music.mjs?v=6';
+import { puzzleJob } from './puzzle-jobs.mjs?v=6';
 
 const $ = id => document.getElementById(id);
 const phaseNames={ move:'成对走格', split:'同步分腿', failed:'挑战失败', won:'挑战完成' };
@@ -262,26 +263,6 @@ async function advanceDemo(playback){
     return;
   }
   queueDemo(playback,state.phase==='split'?490:300);
-}
-
-function puzzleJob(type,payload,signal){
-  return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./puzzle-worker.mjs?v=5.2',import.meta.url),{type:'module'});
-    function finish(callback,value){
-      worker.terminate();
-      signal?.removeEventListener('abort',cancel);
-      callback(value);
-    }
-    function cancel(){finish(reject,new DOMException('Puzzle job stopped','AbortError'));}
-    signal?.addEventListener('abort',cancel,{once:true});
-    if(signal?.aborted){cancel();return;}
-    worker.onmessage=({data:{result,error}})=>{
-      if(error)finish(reject,new Error(error));
-      else finish(resolve,result);
-    };
-    worker.onerror=event=>finish(reject,new Error(event.message));
-    worker.postMessage({type,payload});
-  });
 }
 
 async function startDemo(){

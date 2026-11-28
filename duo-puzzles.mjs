@@ -1,4 +1,4 @@
-import { sample } from './rules.mjs?v=5.2';
+import { sample } from './rules.mjs?v=6';
 
 export const duoPuzzles=[
   {

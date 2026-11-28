@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#121416">
 <title>命运华尔兹</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=5.2">
+<link rel="stylesheet" href="./style.css?v=6">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
     <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
     <div>
       <h1>命运华尔兹</h1>
-      <div class="mode-row"><span class="subtitle">WALTZ OF FATE</span><a href="./duo.html?v=5.2" class="mode-link">双人版 ↗</a></div>
+      <div class="mode-row" aria-label="游戏模式"><a href="./" id="mode-single" class="mode-link" aria-current="page">单人</a><a href="./?mode=duo" id="mode-duo" class="mode-link">双人</a></div>
     </div>
   </div>
   <nav aria-label="项目设置">
@@ -28,7 +28,7 @@
 <main class="workspace">
   <section class="stage-card" aria-label="三维舞台">
     <div class="stage-header">
-      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span></div>
+      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span><label class="duo-puzzle-select" hidden><select id="duo-puzzle" aria-label="选择双人题目"><option value="0">双人样题</option><option value="1">双人进阶</option><option value="custom" hidden>双人自定义</option></select></label></div>
       <div class="segmented" aria-label="镜头">
         <button type="button" data-camera="show" aria-pressed="true">观演</button>
         <button type="button" data-camera="top" aria-pressed="false">俯视</button>
@@ -57,7 +57,11 @@
     <section class="board-panel">
       <div class="panel-heading"><h2>当前盘面</h2><span class="number-tag" id="map-size"></span></div>
       <div id="map" class="mini-board" aria-label="当前盘面，可点击格子操作"></div>
-      <div class="board-key"><span><i class="map-origin"></i>起点</span><span><i class="map-destination"></i>终点</span><span><i class="map-visited"></i>已走</span></div>
+      <div class="board-key" id="single-board-key"><span><i class="map-origin"></i>起点</span><span><i class="map-destination"></i>终点</span><span><i class="map-visited"></i>已走</span></div>
+      <div hidden class="duo-teams" id="duo-teams" aria-label="两队进度">
+        <div class="duo-team" data-team="0"><strong>甲队</strong><span></span></div>
+        <div class="duo-team" data-team="1"><strong>乙队</strong><span></span></div>
+      </div>
     </section>
     <section class="move-panel">
       <div class="panel-heading"><h2>动作</h2><div id="beat" class="beat" aria-label="三拍进度"><i></i><i></i><i></i></div></div>
@@ -68,13 +72,13 @@
 </main>
 
 <dialog id="editor" aria-labelledby="editor-title">
-  <div class="dialog-heading"><h2 id="editor-title">出题台</h2><button class="icon-button" data-close="editor" type="button" aria-label="关闭出题台">×</button></div>
+  <div class="dialog-heading"><h2 id="editor-title">出题台</h2><button id="editor-close" class="icon-button" data-close="editor" type="button" aria-label="关闭出题台">×</button></div>
   <div class="editor-layout">
     <div id="edit-map" class="mini-board"></div>
     <section class="editor-tools" aria-label="出题设置">
       <div class="field-stack">
         <label class="size-field"><span>盘面尺寸</span><select id="size"></select></label>
-        <label class="size-field"><span>题目难度</span><select id="difficulty"></select></label>
+        <label id="difficulty-field" class="size-field"><span>题目难度</span><select id="difficulty"></select></label>
         <label class="size-field"><span>红点数量</span><span class="point-field"><input id="point-count" type="number" min="0" step="1" required inputmode="numeric" aria-describedby="point-capacity"><span id="point-capacity"></span></span></label>
       </div>
       <div class="editor-buttons">
@@ -86,10 +90,11 @@
         <div class="editor-buttons edit-tools" id="edit-tools">
           <button class="button quiet" data-tool="arrow" aria-pressed="true" type="button">↻ 旋转箭头</button>
           <button class="button quiet" data-tool="start" aria-pressed="false" type="button">起点</button>
+          <button class="button quiet" hidden data-tool="otherStart" aria-pressed="false" type="button">乙起点</button>
           <button class="button quiet" data-tool="end" aria-pressed="false" type="button">终点</button>
         </div>
       </div>
-      <p class="tool-hint">点格子编辑箭头或起终点，点网格交叉点增减红点。</p>
+      <p class="tool-hint" id="editor-hint">点格子编辑箭头或起终点，点网格交叉点增减红点。</p>
       <p class="draft-status" id="draft-status" role="status"></p>
     </section>
   </div>
@@ -105,17 +110,23 @@
 </dialog>
 
 <dialog id="help" aria-labelledby="help-title">
-  <div class="dialog-heading"><h2 id="help-title">规则</h2><button class="icon-button" data-close="help" type="button" aria-label="关闭规则">×</button></div>
-  <div class="rules-copy">
+  <div class="dialog-heading"><h2 id="help-title">规则</h2><button id="help-close" class="icon-button" data-close="help" type="button" aria-label="关闭规则">×</button></div>
+  <div class="rules-copy" id="solo-rules">
     <p><strong>合步</strong>　两人从起点出发，沿上下左右走一格，走过的格子可以再走。落脚格有箭头时，与箭头平行且紧贴格子两侧的两行或两列红点沿箭头移动一格，越界从对边绕回。起终点没有箭头。</p>
     <p><strong>激光</strong>　正交相邻的红点之间产生激光。合步跨过激光，或在红点换位时被激光扫到，都会使本次挑战失败。</p>
     <p><strong>分腿</strong>　每走三格，两人沿同一条轴反向伸腿，踩进九宫格内中心对称的两格。伸出去时避开红点和激光。两脚同时触发箭头，全盘红点一起换位。移动中的激光扫到伸出的腿会失败。随后两人沿原路收腿，归位可以穿过红点或激光，且不触发原地箭头。</p>
     <p><strong>完成</strong>　两人合步到终点即完成，即使正好第三步也直接结束。</p>
-    <p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p>
   </div>
+  <div class="rules-copy" id="duo-rules" hidden>
+    <p><strong>轮流行动</strong>　甲队从金色起点出发，乙队从蓝色起点出发。两队共用一个盘面和终点，各自累计合步。满三步的队伍先完成分腿，再交给另一队。</p>
+    <p><strong>红点联动</strong>　合步踩上箭头，只移动与箭头平行、紧贴格子两侧的两行或两列红点。分腿同时触发两格箭头，带动全盘红点。走过的格子可以再走。</p>
+    <p><strong>两队安全</strong>　不能踩进另一队当前所站格，也不能让换位中的激光扫中另一队。碰到激光或动作受阻时，可重选方向。</p>
+    <p><strong>到达顺序</strong>　第一队到达后腾出终点，另一队继续走完。电脑甲队用 W A S D，乙队用方向键。分腿可共用数字键 1–4，也可点动作按钮。</p>
+  </div>
+  <div class="rules-copy"><p><strong>配乐</strong>　<a href="https://suno.com/song/809656c4-2002-4ce4-87d2-238fc97c9a82" target="_blank" rel="noopener noreferrer">《命运华尔兹 · 月下回旋》由 Suno 生成</a></p></div>
 </dialog>
 
 <audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
-<script type="module" src="./app.mjs?v=5.2"></script>
+<script type="module" src="./bootstrap.mjs?v=6"></script>
 </body>
 </html>

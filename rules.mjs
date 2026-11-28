@@ -1,3 +1,5 @@
+import { searchRoute, vertexMask } from './route-search.mjs?v=6';
+
 export const moves = { U:[0,-1], L:[-1,0], D:[0,1], R:[1,0] };
 export const axes = { horizontal:[1,0], vertical:[0,1], diagonal:[1,1], anti:[1,-1] };
 export const splitReach = (dx,dy) => dx&&dy ? {ankle:1.39,support:.59} : {ankle:.99,support:.31};
@@ -162,59 +164,30 @@ export function split(board,state,axis) {
 export function analyzeSolution(board,limit=Infinity) {
   const distance=p=>Math.abs(p[0]-board.end[0])+Math.abs(p[1]-board.end[1]);
   const moveKeys=Object.keys(moves), axisKeys=Object.keys(axes);
-  const cellCount=board.n**2;
-  const slotBits=BigInt(Math.ceil(Math.log2(4*cellCount)));
-  const vertexBits=Array.from({length:(board.n+1)**2},(_,i)=>1n<<BigInt(i));
-  const best=new Map();
-  const buckets=new Map();
-  let priority=distance(board.start), pending=0;
+  const cellCount=board.n**2, slotBits=BigInt(Math.ceil(Math.log2(4*cellCount)));
+  const mask=vertexMask(board.n);
 
   function signature(state){
     const [x,y]=state.pos;
     const beat=state.phase==='split'?3:state.count%3;
-    let occupied=0n;
-    for(const [vx,vy] of state.dots)occupied|=vertexBits[vx+(board.n+1)*vy];
-    // Returning to a cell is useful if the lasers or three-step phase changed.
-    return (occupied<<slotBits)|BigInt(beat*cellCount+y*board.n+x);
+    // Earlier visits are irrelevant when lasers and the three-step phase agree.
+    return (mask(state.dots)<<slotBits)|BigInt(beat*cellCount+y*board.n+x);
   }
 
-  function enqueue(state,parent,key){
-    const id=signature(state);
-    if((best.get(id)??Infinity)<=state.count)return;
-    best.set(id,state.count);
-    const cost=state.count+distance(state.pos);
-    if(!buckets.has(cost))buckets.set(cost,[]);
-    buckets.get(cost).push({ state,parent,key,id });
-    pending++;
-  }
-
-  enqueue(prepare(board),null,null);
-  while(pending){
-    const bucket=buckets.get(priority);
-    if(!bucket?.length){
-      buckets.delete(priority++);
-      continue;
-    }
-    const node=bucket.pop();
-    pending--;
-    const {state,id}=node;
-    if(state.count!==best.get(id))continue;
-    if(state.phase==='won'){
-      const route=[];
-      for(let action=node;action.parent;action=action.parent)route.push(action.key);
-      return { status:'solved', route:route.reverse() };
-    }
-    if(limit===0)return { status:'limit', route:null };
-    limit--;
+  function* transitions(state){
     const spreading=state.phase==='split';
     const choices=spreading?axisKeys:moveKeys;
     for(let i=choices.length-1;i>=0;i--){
       const key=choices[i];
       const action=spreading?split(board,state,key):step(board,state,key);
-      if(action.ok)enqueue(action.next,node,key);
+      if(action.ok)yield [key,action.next];
     }
   }
-  return { status:'unsolvable', route:null };
+
+  return searchRoute({
+    initial:prepare(board),signature,estimate:state=>distance(state.pos),
+    cost:state=>state.count,finished:state=>state.phase==='won',transitions
+  },limit);
 }
 
 export function findSolution(board,limit=40000) {
