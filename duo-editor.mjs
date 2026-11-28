@@ -1,6 +1,6 @@
 import { moves, newPuzzle, same, suggestedDots, symbols } from './rules.mjs?v=6';
 import { duoSolutionSteps } from './duo-rules.mjs?v=6';
-import { duoPuzzles } from './duo-puzzles.mjs?v=6';
+import { duoPuzzles } from './duo-puzzles.mjs?v=8';
 import { coord, renderDuoGrid } from './duo-grid.mjs?v=6';
 import { puzzleJob } from './puzzle-jobs.mjs?v=6';
 
@@ -163,7 +163,7 @@ export function setupDuoEditor({getBoard,canEdit,load}){
     if(pointInput.reportValidity())generate(draft,pointInput.valueAsNumber);
   });
   $('sample').addEventListener('click',()=>{
-    draft=structuredClone(duoPuzzles[0]);
+    draft=structuredClone(duoPuzzles[1]);
     draw('双人样题已载入。');
   });
   $('check').addEventListener('click',()=>{

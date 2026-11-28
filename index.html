@@ -28,7 +28,7 @@
 <main class="workspace">
   <section class="stage-card" aria-label="三维舞台">
     <div class="stage-header">
-      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span><label class="duo-puzzle-select" hidden><select id="duo-puzzle" aria-label="选择双人题目" disabled><option value="0">双人样题</option><option value="1">双人进阶</option><option value="custom" hidden>双人自定义</option></select></label></div>
+      <div class="stage-title"><span class="live-dot"></span><strong>舞台</strong><span class="stage-divider"></span><span id="puzzle-name"></span><label class="duo-puzzle-select" hidden><select id="duo-puzzle" aria-label="选择双人题目" disabled><option value="0">双人标准题</option><option value="1">双人样题</option><option value="2">双人进阶</option><option value="custom" hidden>双人自定义</option></select></label></div>
       <div class="segmented" aria-label="镜头">
         <button type="button" data-camera="show" aria-pressed="true">观演</button>
         <button type="button" data-camera="top" aria-pressed="false">俯视</button>
@@ -127,6 +127,6 @@
 </dialog>
 
 <audio id="music" preload="none" src="./assets/waltz-suno.mp3" loop></audio>
-<script type="module" src="./bootstrap.mjs?v=7"></script>
+<script type="module" src="./bootstrap.mjs?v=8"></script>
 </body>
 </html>

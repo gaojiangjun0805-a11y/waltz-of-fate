@@ -1,4 +1,4 @@
-import { add, arrowAt, axes, difficultyLevels, edges, inside, moves,
+import { add, arrowAt, axes, difficultyLevels, edges, inside, moves, newPuzzle,
   prepare, same, sample, solutionSteps, split, step, suggestedDots, symbols, visited } from './rules.mjs?v=6';
 import { createStage } from './stage.mjs?v=7';
 import { setupMusic } from './music.mjs?v=6';
@@ -26,7 +26,7 @@ const directions={U:'向上',D:'向下',L:'向左',R:'向右'};
 const plot=([x,y],n)=>({left:x/n*100+'%',top:y/n*100+'%'});
 const arrowCycle=['U','R','D','L'];
 const cellName=([x,y])=>String.fromCharCode(65+x)+(y+1);
-let board=sample(), state=prepare(board), history=[], draft, stage, editing='arrow', busy=false;
+let board={...newPuzzle(10,1458),name:'开局题'}, state=prepare(board), history=[], draft, stage, editing='arrow', busy=false;
 let ready=false, stageIssue='', stageTimer, draftRequest=null;
 let demo=null, demoPending=false, draftDifficulty='normal';
 
